@@ -1,4 +1,4 @@
-﻿import { app, BrowserWindow, session } from 'electron';
+import { app, BrowserWindow, session } from 'electron';
 import { AD_BLOCK_PATTERNS, ADHIDE_CSS, ADBLOCK_INJECTION_JS, DISABLE_AUTOPLAY_JS } from './adblock-injector';
 import { FAST_POLL_JS, RESOLVE_MEDIA_JS } from './media-resolver';
 
@@ -656,9 +656,9 @@ export class AudioEngine {
     this.updateCallback = cb;
   }
 
-  public async play(videoId: string, meta?: { title?: string; artist?: string; thumbnail?: string; duration?: number }): Promise<boolean> {
+  public async play(videoId: string, meta?: { title?: string; artist?: string; thumbnail?: string; duration?: number }, opts?: { startPaused?: boolean }): Promise<boolean> {
     if (!videoId || this.isDestroyed) return false;
-    console.log(`[AudioEngine] play() requested: ${videoId} (${meta?.title || '?'})`);
+    console.log(`[AudioEngine] play() requested: ${videoId} (${meta?.title || '?'})${opts?.startPaused ? ' [startPaused]' : ''}`);
     const gen = ++this.playGen;
     // Tombstone yalnizca GERCEKTEN baska bir parcaya gecildiginde kurulur.
     // Ayni parca yeniden secildiginde (orn. parti linki halihazirda calinan
@@ -674,7 +674,7 @@ export class AudioEngine {
     this.endPending = false;
     this.endReported = false;
     this.lastOursDur = 0;
-    this.shouldPlay = true;
+    this.shouldPlay = !opts?.startPaused;
     this.fastMeta = {
       title: meta?.title || 'Vodoo Music',
       artist: meta?.artist || 'Vodoo Audio',
@@ -710,15 +710,21 @@ export class AudioEngine {
         try {
           instantSwitched = await win.webContents.executeJavaScript(`(() => {
             try {
-              window.__vodoo_should_play = true;
+              const want = ${this.shouldPlay ? 'true' : 'false'};
+              window.__vodoo_should_play = want;
               const mp = document.getElementById('movie_player')
                 || document.querySelector('ytmusic-player-bar')?.querySelector('#movie_player')
                 || (window.__hmp && window.__hmp.isConnected ? window.__hmp : null);
               if (mp && typeof mp.loadVideoById === 'function') {
                 mp.loadVideoById(${JSON.stringify(videoId)});
-                if (typeof mp.playVideo === 'function') mp.playVideo();
                 const v = document.querySelector('video');
-                if (v) { v.playbackRate = 1; v.muted = false; v.play().catch(() => {}); }
+                if (want) {
+                  if (typeof mp.playVideo === 'function') mp.playVideo();
+                  if (v) { v.playbackRate = 1; v.muted = false; v.play().catch(() => {}); }
+                } else {
+                  if (typeof mp.pauseVideo === 'function') mp.pauseVideo();
+                  if (v) { try { v.muted = true; v.pause(); } catch {} }
+                }
                 return true;
               }
             } catch (e) {}
@@ -751,15 +757,36 @@ export class AudioEngine {
 
       if (gen !== this.playGen || win.isDestroyed()) return true;
 
+      // Kullanici yukleme sirasinda duraklattiysa NIYETI KORU. Once burada
+      // kosulsuz 'true' yaziliyordu; pause bayragi eziliyor, sarki (ve Discord
+      // presence) kendiliginden "caliyor"a donuyordu.
+      const wantPlay = this.shouldPlay && gen === this.playGen;
+
       // Betikleri enjekte et ve sesi uygula
       await win.webContents.executeJavaScript(ADBLOCK_INJECTION_JS, true).catch(() => {});
-      await win.webContents.executeJavaScript('window.__vodoo_should_play = true;', true).catch(() => {});
+      await win.webContents.executeJavaScript(`window.__vodoo_should_play = ${wantPlay ? 'true' : 'false'};`, true).catch(() => {});
       win.webContents.executeJavaScript(DISABLE_AUTOPLAY_JS, true).catch(() => {});
       await this.setVolume(this.volume);
 
       // Navigasyon tamamladi: bekleyen hizli-ses URL'si varsa elementi simdi kur
       if (gen === this.playGen) {
         await this.attachFastElement(true).catch(() => false);
+      }
+
+      if (!wantPlay) {
+        // Niyet: duraklatilmis. Oynaticiyi sustur + durdur, play dongusu kurma.
+        await win.webContents.executeJavaScript(`(() => {
+          try {
+            const mp = document.getElementById('movie_player') || window.__hmp;
+            if (mp && typeof mp.pauseVideo === 'function') mp.pauseVideo();
+            for (const v of document.querySelectorAll('video, audio')) {
+              try { v.muted = true; v.pause(); } catch {}
+            }
+          } catch {}
+        })()`, true).catch(() => {});
+        this.startPolling();
+        setTimeout(() => { this.pollOnce().catch(() => {}); }, 150);
+        return true;
       }
 
       // OynatÄ±cÄ± hazÄ±r olana kadar bekle ve KESÄ°N olarak Ã§almayÄ± baÅŸlat

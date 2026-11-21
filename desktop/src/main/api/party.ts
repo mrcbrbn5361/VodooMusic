@@ -53,7 +53,12 @@ const RELAY = process.env.VODOO_PARTY_RELAY || 'https://vodoomusic.vercel.app';
 const HOST_PUSH_MS = 2000;
 const FOLLOW_PULL_MS = 2500;
 const DRIFT_TOLERANCE = 2.5;
-const REQUEST_TIMEOUT = 6000;
+const REQUEST_TIMEOUT = 12000;
+// Ucretsiz mesaj hattinda (ntfy) relay'deki konum, host'un GERCEK konumundan
+// ~2-5 sn geridedir (2 sn yazma periyodu + ntfy indeksleme gecikmesi). Bu
+// "beklenen gecikme" normaldir; katilimci bunu sapma sanip her cekirdekte geriye
+// sarmasın diye, calarken yalnizca bu esigin uzerindeki one dususlerde sariyoruz.
+const PLAY_LAG_TOLERANCE = 6.0;
 
 export class PartyService {
   private clientId: string = randomBytes(6).toString('hex');
@@ -67,6 +72,8 @@ export class PartyService {
   private onSnapshot: ((s: PartySnapshot) => void) | null = null;
   private onClosed: (() => void) | null = null;
   private relayAvailable: boolean = true;
+  private pullBusy: boolean = false;
+  private hostPushBusy: boolean = false;
 
   public getRole(): PartyRole { return this.role; }
   public getRoom(): string { return this.room; }
@@ -136,7 +143,11 @@ export class PartyService {
       return false;
     }
     this.emit();
-    this.hostPushTimer = setInterval(() => { this.call('host', this.currentPayload()).catch(() => {}); }, HOST_PUSH_MS);
+    this.hostPushTimer = setInterval(() => {
+      if (this.hostPushBusy) return;
+      this.hostPushBusy = true;
+      this.call('host', this.currentPayload()).catch(() => {}).finally(() => { this.hostPushBusy = false; });
+    }, HOST_PUSH_MS);
     return true;
   }
 
@@ -173,8 +184,9 @@ export class PartyService {
     // Ucretsiz mesaj hatti (bus) yeni yazilan odayi ~1-3 sn sonra gosterir:
     // ilk deneme bos gelirse birkac kez yeniden dene (host her 2 sn'de yaziyor).
     let first: PartyState | null = null;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      if (attempt > 0) await new Promise((r) => setTimeout(r, 2500));
+    const waits = [0, 1200, 2500, 4000];
+    for (const wait of waits) {
+      if (wait) await new Promise((r) => setTimeout(r, wait));
       first = await this.call('join');
       if (first && !(first as { closed?: boolean }).closed) break;
       first = null;
@@ -185,7 +197,11 @@ export class PartyService {
     }
     if (first.track) this.onFollow?.(first);
     this.emit();
-    this.followTimer = setInterval(() => { this.pull().catch(() => {}); }, FOLLOW_PULL_MS);
+    this.followTimer = setInterval(() => {
+      if (this.pullBusy) return;
+      this.pullBusy = true;
+      this.pull().catch(() => {}).finally(() => { this.pullBusy = false; });
+    }, FOLLOW_PULL_MS);
     return true;
   }
 
@@ -252,12 +268,19 @@ export class PartyService {
     if (state.track.id !== localTrackId) {
       return { type: 'track', track: state.track, position: state.position, playing: state.playing };
     }
-    const drift = state.position - localPosition;
-    if (state.playing && drift > DRIFT_TOLERANCE) {
-      return { type: 'seek', position: state.position, playing: true };
-    }
+    // once oynatma/duraklatma uyusmazligi (en baskin durum), sonra konum.
     if (state.playing !== localPlaying) {
       return { type: state.playing ? 'resume' : 'pause' };
+    }
+    // Konum: relay'deki deger host'un gercek konumundan geri oldugu icin drift
+    // dogal olarak NEGATIF'tir; bu yuzden yalnizca host ONE gecmisken (beklenen
+    // gecikmenin uzerinde) sar. Katilimci geriye dustugunde (manuel seek zaten
+    // partiden ayirir) dokunmayiz — aksi halde ntfy gecikmesi sonsuz seek dongusu
+    // ve kekeleme yaratir.
+    const drift = (Number(state.position) || 0) - (Number(localPosition) || 0);
+    const tol = state.playing ? PLAY_LAG_TOLERANCE : DRIFT_TOLERANCE;
+    if (drift > tol) {
+      return { type: 'seek', position: state.position, playing: state.playing };
     }
     return null;
   }

@@ -710,17 +710,20 @@ ipcMain.handle('music:getRelated', async (_event, videoId: string) => {
 });
 
 // Native AudioEngine IPC
-ipcMain.handle('player:play', async (_event, track: Track) => {
+ipcMain.handle('player:play', async (_event, track: Track, opts?: { startPaused?: boolean }) => {
   if (!track || !track.id) return false;
+  const startPaused = !!opts?.startPaused;
   currentTrack = track;
   setPendingVideoId(track.id);
-  discordRpc.update(track, 'playing', 0);
+  // Niyet: duraklatilmis baslatilacaksa presence 'paused' olmali (parti
+  // katiliminda host duraklatilmissa presence 'caliyor'a donmemeli).
+  discordRpc.update(track, startPaused ? 'paused' : 'playing', 0);
   const ok = await audioEngine.play(track.id, {
     title: track.title,
     artist: track.artist,
     thumbnail: track.thumbnail,
     duration: track.duration
-  });
+  }, { startPaused });
   if (!ok) clearPendingVideoId();
   return ok;
 });

@@ -360,11 +360,12 @@ function queueChangedDebounced(): void {
  * - queueContext verilmişse (Beğenilenler, Geçmiş, Keşfet): tüm liste kuyruğa aktarılır, kullanıcı listesini dinler.
  * - queueContext verilmemişse (Arama sonucu tekil tıklama): tohum parça + arkasından otomatik radyo kurulur.
  */
-async function playTrack(track: Track, queueContext?: Track[]) {
+async function playTrack(track: Track, queueContext?: Track[], opts?: { startPaused?: boolean; fromParty?: boolean }) {
   const gen = queueManager.incrementRadioGen();
   isTrackEnding = false;
-  // Katilimci elle parca degistiriyor: partiden ayril (host etkilenmez)
-  leavePartyIfFollowing('parça değiştirdin');
+  // Katilimci elle parca degistiriyor: partiden ayril (host etkilenmez).
+  // Parti senkronunun KENDISI tetikledigi oynatma "elle degistirme" sayilmaz.
+  if (!opts?.fromParty) leavePartyIfFollowing('parça değiştirdin');
   // Kuyruk degistiyse host'a bildir (birlikte dinleme kuyrugu paylasilir)
   queueChangedDebounced();
   // Kullanici elle baska bir parca sectiyse bekleyen parti konumu gecersizdir
@@ -374,7 +375,7 @@ async function playTrack(track: Track, queueContext?: Track[]) {
     queueManager.setQueueContext(queueContext, track);
     currentTrack = queueManager.getCurrentTrack();
     if (currentTrack) {
-      await startTrack(currentTrack);
+      await startTrack(currentTrack, opts);
       renderQueueList();
       queueManager.ensureRadioAhead(currentTrack).catch(() => {});
     }
@@ -382,7 +383,7 @@ async function playTrack(track: Track, queueContext?: Track[]) {
     queueManager.setSingleTrack(track);
     currentTrack = queueManager.getCurrentTrack();
     if (currentTrack) {
-      await startTrack(currentTrack);
+      await startTrack(currentTrack, opts);
       renderQueueList();
       queueManager.attachRadio(currentTrack, gen).catch(() => {});
     }
@@ -402,15 +403,16 @@ async function playQueueIndex(i: number) {
   }
 }
 
-async function startTrack(track: Track) {
+async function startTrack(track: Track, opts?: { startPaused?: boolean }) {
   isTrackEnding = false;
-  userPaused = false;
+  const startPaused = !!opts?.startPaused;
+  userPaused = startPaused;
   const reqId = ++activePlayReqId;
   setPendingVideo(track.id);
   applyCurrentTrackUI(track);
 
-  // Anında (0ms) iyimser UI güncellemesi: Oynatıcıyı anında çalar duruma getir
-  isPlaying = true;
+  // Anında (0ms) iyimser UI güncellemesi
+  isPlaying = !startPaused;
   updatePlayPauseUI();
 
   // Yeni parça için süre ve ilerleme barını sıfırla
@@ -421,7 +423,7 @@ async function startTrack(track: Track) {
   progressFill.style.width = '0%';
 
   try {
-    const ok = await window.api.playTrack(track);
+    const ok = await window.api.playTrack(track, { startPaused });
     if (reqId !== activePlayReqId) return;
 
     if (!ok) {
@@ -1337,9 +1339,17 @@ function initParty(): void {
         duration: action.track.duration || 0
       };
       joinSeek = { id: t.id, t: Math.max(0, Number(action.position) || 0), at: Date.now(), tries: 0 };
-      playTrack(t).then(() => {
-        if (action.playing === false) { userPaused = true; isPlaying = false; updatePlayPauseUI(); window.api?.pause?.(); }
-      });
+      if (currentTrack && currentTrack.id === t.id) {
+        // Ayni parca: yeniden yukleme yok; yalnizca oynatma durumunu hizala.
+        if (action.playing === false) {
+          if (isPlaying) togglePlayPause();
+        } else if (!isPlaying) {
+          togglePlayPause();
+        }
+        window.api?.seek?.(Math.max(0, Number(action.position) || 0));
+      } else {
+        playTrack(t, undefined, { startPaused: action.playing === false, fromParty: true });
+      }
       showToast(`🎧 ${partyHostName || 'Sunucu'}: ${t.title}`);
     } else if (action.type === 'seek') {
       window.api?.seek?.(Math.max(0, Number(action.position) || 0));

@@ -17,7 +17,7 @@ const api = {
   browse: (browseId: string) => ipcRenderer.invoke('music:browse', browseId),
 
   // Audio Engine Playback Controls
-  playTrack: (track: Track) => ipcRenderer.invoke('player:play', track),
+  playTrack: (track: Track, opts?: { startPaused?: boolean }) => ipcRenderer.invoke('player:play', track, opts),
   pause: (currentTime?: number) => ipcRenderer.invoke('player:pause', currentTime),
   resume: (currentTime?: number) => ipcRenderer.invoke('player:resume', currentTime),
   seek: (seconds: number) => ipcRenderer.invoke('player:seek', seconds),
