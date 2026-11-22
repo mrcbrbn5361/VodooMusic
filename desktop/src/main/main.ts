@@ -85,6 +85,12 @@ let currentTrack: Track | null = null;
 // Birlikte Dinle: renderer'in bildirdigi kuyruk + motorun gordugu gercek durum
 let partyQueue: { id: string; title: string; artist: string; duration: number }[] = [];
 let partyLocal = { trackId: '', position: 0, playing: false };
+// Kullanicinin ACIK oynatma niyeti: son eylemi duraklatma ise true olur. Motor
+// veya bir gecis bir an "caliyor" gorsterse bile Discord/bot/parti 'playing'e
+// donmemeli; renderer'daki userPaused korumasi arayuzu 'duraklatildi'da tutuyor,
+// ama poll bunu main'de filtrelemiyordu -> "uygulamada sarki durmus ama Discord
+// devam ediyor" asimetrisi. player:play/pause/resume IPC'leri bunu gunceller.
+let userPausedIntent = false;
 
 // Motor gecisi sirasinda eski videodan gelen bayat raporlari eleme.
 // playTrack istendiginde kurulur, motor yeni videoyu dogrulayinca temizlenir.
@@ -436,7 +442,10 @@ app.whenReady().then(async () => {
       mainWindow.webContents.send('player:update', playback);
     }
 
-    const isPlaying = !playback.paused && (playback.playerState === 1 || playback.playerState === 3);
+    const enginePlaying = !playback.paused && (playback.playerState === 1 || playback.playerState === 3);
+    // Kullanici acikca duraklattiyse motor/gecis bir an "caliyor" gorsterse bile
+    // 'playing' YAYINLANMAZ (bkz. userPausedIntent).
+    const isPlaying = enginePlaying && !userPausedIntent;
     const status: PlaybackStatus = isPlaying ? 'playing' : (currentTrack ? 'paused' : 'stopped');
     const dur = Math.min(Math.max(0, Number(playback.duration || currentTrack?.duration || 0) || 0), 12 * 3600);
     const progress = dur > 0 ? (playback.currentTime / dur) * 100 : 0;
@@ -460,8 +469,9 @@ app.whenReady().then(async () => {
       botServer.updatePlaybackState({});
       // Reklam katmaninda bile gercek duraklama Discord'a yansisin: takili
       // isAd sinyali presence'i 'playing'de kilitliyor, kullanici pause
-      // etse bile bot/RPC o duragi gormuyordu.
-      if (playback.paused) {
+      // etse bile bot/RPC o duragi gormuyordu. Kullanicinin acik duraklatma
+      // niyeti de burada respect edilir (reklam sinyali takili kalsa bile).
+      if (playback.paused || userPausedIntent) {
         discordRpc.update(currentTrack, currentTrack ? 'paused' : 'stopped', playback.currentTime);
       }
     }
@@ -531,11 +541,13 @@ app.whenReady().then(async () => {
         return;
       }
       if (action === 'play' || action === 'resume') {
+        userPausedIntent = false;
         audioEngine.resume();
         // Discord presence'i aninda yansit: poll'a birakmak isAd/bot duraginda
         // "hâlâ çalıyor" goruntusunu birakiyordu.
         if (currentTrack) discordRpc.update(currentTrack, 'playing', partyLocal.position || 0);
       } else if (action === 'pause') {
+        userPausedIntent = true;
         audioEngine.pause();
         if (currentTrack) discordRpc.update(currentTrack, 'paused', partyLocal.position || 0);
       } else if (action === 'volume' && typeof payload === 'number') audioEngine.setVolume(payload);
@@ -713,6 +725,7 @@ ipcMain.handle('music:getRelated', async (_event, videoId: string) => {
 ipcMain.handle('player:play', async (_event, track: Track, opts?: { startPaused?: boolean }) => {
   if (!track || !track.id) return false;
   const startPaused = !!opts?.startPaused;
+  userPausedIntent = startPaused;
   currentTrack = track;
   setPendingVideoId(track.id);
   // Niyet: duraklatilmis baslatilacaksa presence 'paused' olmali (parti
@@ -729,6 +742,7 @@ ipcMain.handle('player:play', async (_event, track: Track, opts?: { startPaused?
 });
 
 ipcMain.handle('player:pause', async (_event, clientTime?: number) => {
+  userPausedIntent = true;
   const pos = typeof clientTime === 'number' && !isNaN(clientTime) ? clientTime : (partyLocal.position || 0);
   if (currentTrack) discordRpc.update(currentTrack, 'paused', pos);
   await audioEngine.pause();
@@ -736,6 +750,7 @@ ipcMain.handle('player:pause', async (_event, clientTime?: number) => {
 });
 
 ipcMain.handle('player:resume', async (_event, clientTime?: number) => {
+  userPausedIntent = false;
   const pos = typeof clientTime === 'number' && !isNaN(clientTime) ? clientTime : (partyLocal.position || 0);
   if (currentTrack) discordRpc.update(currentTrack, 'playing', pos);
   await audioEngine.resume();
