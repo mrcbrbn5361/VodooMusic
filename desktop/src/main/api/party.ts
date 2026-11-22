@@ -74,6 +74,10 @@ export class PartyService {
   private relayAvailable: boolean = true;
   private pullBusy: boolean = false;
   private hostPushBusy: boolean = false;
+  // Relay deposu (KV/ntfy) cold-start/indeksleme yuzunden canli odayi ANLIK
+  // 'closed' dondurup sonra toparlayabilir (uretimde olculedik). Tek gecici
+  // 'closed' katilimciyi partiden atmasin; art arda teyit isteriz.
+  private closedStreak: number = 0;
 
   public getRole(): PartyRole { return this.role; }
   public getRoom(): string { return this.room; }
@@ -208,8 +212,18 @@ export class PartyService {
   private async pull(): Promise<void> {
     const state = await this.call('state');
     if (!state) return;
-    if (state.closed) { this.onClosed?.(); this.leaveLocal(); return; }
-    if (state.updatedAt && Date.now() - state.updatedAt > 45000) { this.onClosed?.(); this.leaveLocal(); return; }
+    // 'closed' ya da bayat updatedAt = "oda gitti" sinyali. Ama relay deposu
+    // (KV/ntfy) cold-start/indeksleme nedeniyle canli bir odayi ara sira
+    // closed:true + listeners:0 dondurup sonraki cekirdekte toparlayabiliyor
+    // (uretimde dogrulandi). Tek gecici sinyal katilimciyi partiden ATMASIN:
+    // yalnizca art arda 3 teyitte birak (gercek terk ~7.5 sn'de farkedilir).
+    const gone = !!state.closed
+      || (state.updatedAt ? Date.now() - state.updatedAt > 45000 : false);
+    if (gone) {
+      if (++this.closedStreak >= 3) { this.onClosed?.(); this.leaveLocal(); }
+      return;
+    }
+    this.closedStreak = 0;
     this.onFollow?.(state);
   }
 
@@ -250,6 +264,7 @@ export class PartyService {
   private stopTimers(): void {
     if (this.hostPushTimer) { clearInterval(this.hostPushTimer); this.hostPushTimer = null; }
     if (this.followTimer) { clearInterval(this.followTimer); this.followTimer = null; }
+    this.closedStreak = 0;
   }
 
   private currentPayload(): Record<string, unknown> {

@@ -164,7 +164,11 @@ function handleDeepLink(rawUrl: string): void {
         party.join(room, targetDeviceId).then((ok) => {
           console.log(`[Party] deep link join room=${room} ok=${ok}`);
           if (!ok && mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isLoading()) {
-            mainWindow.webContents.send('bot:remote-control', 'toast', { message: 'Kendi partinize (cihazınıza) katılamazsınız!' });
+            // Kendi odasi kontrolu yukarida ayrildi; buraya ulasan false = oda
+            // bulunamadi/kapali ya da relay anlik erisilemedi. Yaniltici "kendi
+            // partin" mesaji yerine gercegi soyle; derin baglanti parcasi yine de
+            // asagida id+t ile caliyor (yalnizca canli senkron olmaz).
+            mainWindow.webContents.send('bot:remote-control', 'toast', { message: 'Odaya katilinamadi — oda kapali olabilir; sarkina yine de baglanildi.' });
           }
         }).catch(() => {});
       }

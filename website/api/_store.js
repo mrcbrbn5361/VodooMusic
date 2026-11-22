@@ -113,15 +113,25 @@ async function roomGet(room) {
     try { return await kvGet(`vodoo:party:${room}`); } catch { /* bus'a dus */ }
   }
   if (BUS) {
-    try {
-      let v = null;
-      for (const wait of [0, 600, 1500]) {
-        if (wait) await new Promise((r) => setTimeout(r, wait));
+    // Her deneme bagimsiz: tek bir gecici hata (cold-start egress, anlik 5xx)
+    // butun merdiveni iptal etmesin. Uretimde soğuk instance'larda ilk istek
+    // yavaslayabiliyor; genis kademeli bekeme + uzun timeout indeksleme
+    // gecikmesini de karsilar.
+    let busOk = false;
+    let v = null;
+    for (const wait of [0, 700, 1800, 3200]) {
+      if (wait) await new Promise((r) => setTimeout(r, wait));
+      try {
         v = await busGet(room);
+        busOk = true;
         if (v) break;
-      }
-      return v;
-    } catch { /* bellege dus */ }
+      } catch { /* sonraki deneme */ }
+    }
+    // Bus'a ulasilabildi ama mesaj yoksa: gercekten bos oda. Instance'a ozel
+    // bellege DUSME (uretimde her instance'in bellegi farkli -> bir kullanicinin
+    // odasi digerine kapali/yanlis gorunur). Yalnizca bus hic calismadiysa
+    // (gelistirme/cevrimdisi) bellek son care olsun.
+    if (busOk) return v;
   }
   const hit = memory.get(room);
   if (!hit) return null;
