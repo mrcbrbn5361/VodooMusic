@@ -1,5 +1,5 @@
 import { app, BrowserWindow, session } from 'electron';
-import { AD_BLOCK_PATTERNS, ADHIDE_CSS, ADBLOCK_INJECTION_JS, DISABLE_AUTOPLAY_JS } from './adblock-injector';
+import { AD_BLOCK_PATTERNS, ADHIDE_CSS, adblockInjectionJs, DISABLE_AUTOPLAY_JS } from './adblock-injector';
 import { FAST_POLL_JS, RESOLVE_MEDIA_JS } from './media-resolver';
 
 const MUSIC_PARTITION = 'persist:vodoo_music';
@@ -605,20 +605,20 @@ export class AudioEngine {
     });
 
     this.win.webContents.on('did-start-navigation', () => {
-      try { this.win?.webContents.executeJavaScript(ADBLOCK_INJECTION_JS, true).catch(() => {}); } catch {}
+      try { this.win?.webContents.executeJavaScript(adblockInjectionJs(this.playbackRate), true).catch(() => {}); } catch {}
     });
 
     this.win.webContents.on('dom-ready', () => {
       try {
         this.win?.webContents.insertCSS(ADHIDE_CSS).catch(() => {});
-        this.win?.webContents.executeJavaScript(ADBLOCK_INJECTION_JS, true).catch(() => {});
+        this.win?.webContents.executeJavaScript(adblockInjectionJs(this.playbackRate), true).catch(() => {});
         this.win?.webContents.executeJavaScript(`window.__vodoo_should_play = ${this.shouldPlay ? 'true' : 'false'};`, true).catch(() => {});
       } catch {}
     });
 
     this.win.webContents.on('did-finish-load', () => {
       try {
-        this.win?.webContents.executeJavaScript(ADBLOCK_INJECTION_JS, true).catch(() => {});
+        this.win?.webContents.executeJavaScript(adblockInjectionJs(this.playbackRate), true).catch(() => {});
         this.win?.webContents.executeJavaScript(DISABLE_AUTOPLAY_JS, true).catch(() => {});
         this.setAdblockEnabled(this.adblockEnabled).catch(() => {});
         this.win?.webContents.executeJavaScript(`window.__vodoo_should_play = ${this.shouldPlay ? 'true' : 'false'};`, true).catch(() => {});
@@ -765,7 +765,7 @@ export class AudioEngine {
       const wantPlay = this.shouldPlay && gen === this.playGen;
 
       // Betikleri enjekte et ve sesi uygula
-      await win.webContents.executeJavaScript(ADBLOCK_INJECTION_JS, true).catch(() => {});
+      await win.webContents.executeJavaScript(adblockInjectionJs(this.playbackRate), true).catch(() => {});
       await win.webContents.executeJavaScript(`window.__vodoo_should_play = ${wantPlay ? 'true' : 'false'};`, true).catch(() => {});
       win.webContents.executeJavaScript(DISABLE_AUTOPLAY_JS, true).catch(() => {});
       await this.setVolume(this.volume);
@@ -964,6 +964,13 @@ export class AudioEngine {
     const allowed = [0.5, 0.75, 1, 1.25, 1.5, 2];
     this.playbackRate = allowed.includes(rate) ? rate : 1;
     if (!this.win || this.win.isDestroyed()) return;
+    // Reklam atlayici sayfa ici betigi bu degiskeni okur; reklam bitince
+    // kullanici hizi geri yuklenir (1x'e sifirlanmaz).
+    try {
+      await this.win.webContents.executeJavaScript(
+        `window.__vodoo_playback_rate = ${this.playbackRate};`, true
+      );
+    } catch {}
     try {
       await this.win.webContents.executeJavaScript(`(() => {
         try {
@@ -1159,7 +1166,7 @@ export class AudioEngine {
             this.win?.webContents.loadURL(`${WATCH_URL}${encodeURIComponent(vidReload)}`).then(async () => {
               if (genReload !== this.playGen) return;
               try {
-                await this.win?.webContents.executeJavaScript(ADBLOCK_INJECTION_JS, true).catch(() => {});
+                await this.win?.webContents.executeJavaScript(adblockInjectionJs(this.playbackRate), true).catch(() => {});
                 await this.win?.webContents.executeJavaScript(
                   `window.__vodoo_should_play = ${this.shouldPlay ? 'true' : 'false'};`, true
                 ).catch(() => {});
@@ -1435,7 +1442,7 @@ export class AudioEngine {
     try {
       if (this.resolveFailStreak === 6) {
         // ~2.4sn: betikleri yeniden enjekte et + oynatmayi nazikce uyar
-        await this.win.webContents.executeJavaScript(ADBLOCK_INJECTION_JS, true).catch(() => {});
+        await this.win.webContents.executeJavaScript(adblockInjectionJs(this.playbackRate), true).catch(() => {});
         await this.win.webContents.executeJavaScript(`(() => {
           try {
             window.__vodoo_should_play = ${this.shouldPlay ? 'true' : 'false'};
@@ -1454,7 +1461,7 @@ export class AudioEngine {
         const vid = this.currentVideoId;
         await this.win.webContents.loadURL(`${WATCH_URL}${encodeURIComponent(vid)}`);
         if (gen !== this.playGen) return;
-        await this.win.webContents.executeJavaScript(ADBLOCK_INJECTION_JS, true).catch(() => {});
+        await this.win.webContents.executeJavaScript(adblockInjectionJs(this.playbackRate), true).catch(() => {});
         await this.win.webContents.executeJavaScript(
           `window.__vodoo_should_play = ${this.shouldPlay ? 'true' : 'false'};`, true
         ).catch(() => {});

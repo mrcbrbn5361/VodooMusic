@@ -1,4 +1,5 @@
 ﻿import * as https from 'node:https';
+import { pickBestAudioUrl } from './streamPicker.js';
 
 export interface Song {
   id: string;
@@ -701,6 +702,20 @@ export class InnerTubeService {
           extra: { androidSdkVersion: 32, osName: 'Android', osVersion: '12' }
         },
         {
+          // youtubei.js stratejisi: surumler zamanla kapanir, bir onceki surum
+          // yedek olarak tutulur (tek surume bagli kalma).
+          clientName: 'ANDROID_VR',
+          clientVersion: '1.61.35',
+          ua: 'com.google.android.apps.youtube.vr.oculus/1.61.35 (Linux; U; Android 12; en_US; Quest 3 Build/SQ3A.220605.009.A1) gzip',
+          extra: { androidSdkVersion: 32, osName: 'Android', osVersion: '12' }
+        },
+        {
+          clientName: 'ANDROID',
+          clientVersion: '20.10.38',
+          ua: 'com.google.android.youtube/20.10.38 (Linux; U; Android 14; en_US) gzip',
+          extra: { androidSdkVersion: 34, osName: 'Android', osVersion: '14' }
+        },
+        {
           clientName: 'TVHTML5_SIMPLY_EMBEDDED_PLAYER',
           clientVersion: '2.0',
           ua: 'Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version',
@@ -748,12 +763,10 @@ export class InnerTubeService {
         const j: any = res.json || {};
         const sd = j.streamingData || {};
         const formats = [...(sd.adaptiveFormats || []), ...(sd.formats || [])];
-        const audioStreams = formats
-          .filter((f: any) => f.url && (!f.width || f.mimeType?.includes('audio')))
-          .sort((a: any, b: any) => (b.bitrate || 0) - (a.bitrate || 0));
-        if (audioStreams[0]?.url) {
+        const stream = pickBestAudioUrl(formats);
+        if (stream) {
           data = j;
-          bestStream = audioStreams[0].url;
+          bestStream = stream;
           break;
         }
         console.warn(`[InnerTube] ${c.clientName}: ses akisi yok (status=${j.playabilityStatus?.status || '?'})`);

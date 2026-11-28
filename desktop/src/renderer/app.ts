@@ -545,6 +545,11 @@ async function queueRemoveAt(i: number) {
 
 async function startTrack(track: Track, opts?: { startPaused?: boolean }) {
   isTrackEnding = false;
+  // Ana motor parça başlatırken yerel oynatıcıyı durdur: iki ses aynı anda akmasın.
+  if (localAudio && !localAudio.paused) {
+    localAudio.pause();
+    updateLocalPlayButton();
+  }
   const startPaused = !!opts?.startPaused;
   userPaused = startPaused;
   const reqId = ++activePlayReqId;
@@ -602,6 +607,11 @@ async function togglePlayPause() {
     updatePlayPauseUI();
     window.api?.pause?.(currentTime || 0).catch(() => {});
   } else {
+    // Ana motor yeniden calarken yerel parca hala aciksa onu durdur.
+    if (localAudio && !localAudio.paused) {
+      localAudio.pause();
+      updateLocalPlayButton();
+    }
     isPlaying = true;
     userPaused = false;
     updatePlayPauseUI();
@@ -1988,13 +1998,20 @@ function renderLocalTrackList(): void {
   localTracks.forEach((t, i) => {
     const row = document.createElement('div');
     row.className = 'local-track' + (i === localIndex ? ' current' : '');
+    const num = document.createElement('span');
+    num.className = 'local-track-index';
+    num.textContent = String(i + 1).padStart(2, '0');
     const name = document.createElement('span');
     name.className = 'local-track-name';
     name.textContent = displayName(t);
+    const indicator = document.createElement('span');
+    indicator.className = 'local-track-indicator';
     const meta = document.createElement('span');
     meta.className = 'local-track-meta';
     meta.textContent = `${formatBytes(t.size)} • ${String(t.ext || '').toUpperCase()}`;
+    row.appendChild(num);
     row.appendChild(name);
+    row.appendChild(indicator);
     row.appendChild(meta);
     row.addEventListener('click', () => localPlayIndex(i));
     host.appendChild(row);
@@ -2002,12 +2019,21 @@ function renderLocalTrackList(): void {
 }
 
 function updateLocalPlayButton(): void {
-  const btn = document.getElementById('localPlay');
-  if (btn) btn.textContent = localAudio && !localAudio.paused ? '❚❚' : '▶';
+  const icon = document.getElementById('localPlayIcon')?.querySelector('path');
+  if (!icon) return;
+  const playing = !!localAudio && !localAudio.paused;
+  icon.setAttribute('d', playing ? 'M6 19h4V5H6v14zm8-14v14h4V5h-4z' : 'M8 5v14l11-7z');
 }
 
 function localPlayIndex(i: number): void {
   if (!localAudio || !localTracks.length) return;
+  // Yerel parca başlarken ana motoru durdur (tek ses kuralı).
+  if (isPlaying) {
+    isPlaying = false;
+    userPaused = true;
+    updatePlayPauseUI();
+    window.api?.pause?.(currentTime || 0).catch(() => {});
+  }
   localIndex = ((i % localTracks.length) + localTracks.length) % localTracks.length;
   const t = localTracks[localIndex];
   localAudio.src = t.dataUrl;
@@ -2041,7 +2067,7 @@ function initLocalFiles(): void {
     const fresh = dedupeLocalTracks(picked);
     localTracks = localTracks.concat(fresh);
     renderLocalTrackList();
-    showToast(`📁 ${fresh.length} dosya eklendi`);
+    showToast(`${fresh.length} dosya eklendi`);
   });
   document.getElementById('localPlay')?.addEventListener('click', () => {
     if (!localAudio) return;

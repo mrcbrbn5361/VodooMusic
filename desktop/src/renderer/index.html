@@ -190,7 +190,9 @@
         <button class="ctrl-btn speed-btn" id="btnSpeed" title="Oynatma hızı: 1×" aria-label="Oynatma hızı">1×</button>
 
         <!-- Yerel dosya oynaticisi (ana motordan bagimsiz) -->
-        <button class="ctrl-btn" id="btnLocalFiles" title="Yerel Dosyalar" aria-label="Yerel dosyalar">📁</button>
+        <button class="ctrl-btn" id="btnLocalFiles" title="Yerel Dosyalar" aria-label="Yerel dosyalar">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.2l2 2h8.8A1.5 1.5 0 0 1 21 8.5v9A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5v-11z"/></svg>
+        </button>
 
         <!-- Live Neon Equalizer -->
         <div class="equalizer" id="equalizer" title="Canlı Ses Ekolayzırı">
@@ -255,16 +257,26 @@
   <div class="modal-overlay" id="localFilesModal">
     <div class="modal-card local-files-card">
       <div class="modal-header">
-        <h3 class="modal-title">📁 Yerel Dosyalar</h3>
-        <button class="modal-close-btn" id="btnCloseLocalFiles">&times;</button>
+        <h3 class="modal-title">YEREL DOSYALAR</h3>
+        <button class="modal-close-btn" id="btnCloseLocalFiles" aria-label="Kapat">&times;</button>
       </div>
       <p class="local-hint">Bilgisayarındaki müzik dosyaları burada çalınır. Ana oynatıcıyı, Discord durumunu ve Birlikte Dinle'yi etkilemez.</p>
-      <button class="ctrl-btn" id="btnPickLocal">＋ Dosya seç</button>
+      <button class="ctrl-btn local-pick" id="btnPickLocal">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>
+        Dosya seç
+      </button>
+      <div class="local-section-label">BU CİHAZ</div>
       <div id="localTrackList" class="local-track-list"></div>
       <div class="local-player-row">
-        <button class="ctrl-btn" id="localPrev" title="Önceki">⏮</button>
-        <button class="ctrl-btn" id="localPlay" title="Oynat/Duraklat">▶</button>
-        <button class="ctrl-btn" id="localNext" title="Sonraki">⏭</button>
+        <button class="ctrl-btn" id="localPrev" title="Önceki" aria-label="Önceki">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+        </button>
+        <button class="ctrl-btn" id="localPlay" title="Oynat/Duraklat" aria-label="Oynat veya duraklat">
+          <svg id="localPlayIcon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+        </button>
+        <button class="ctrl-btn" id="localNext" title="Sonraki" aria-label="Sonraki">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6h2v12h-2z"/></svg>
+        </button>
         <span id="localTime" class="local-time">0:00 / 0:00</span>
         <input type="range" id="localSeek" class="local-seek" min="0" max="1000" value="0" aria-label="Konum" />
       </div>

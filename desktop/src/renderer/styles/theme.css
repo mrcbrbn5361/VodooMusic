@@ -2029,7 +2029,37 @@ input:checked + .slider:before {
 .local-track:hover { background: rgba(197,29,32, 0.14); }
 .local-track.current { border-color: rgba(197,29,32, 0.6); background: rgba(214,106,54, 0.16); }
 
+.local-section-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: var(--text-muted);
+  padding: 2px 2px 0;
+}
+
+.local-pick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: auto;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 9px;
+  border-color: rgba(197,29,32, 0.5);
+  color: #E8C6A3;
+}
+
+.local-track-index {
+  flex: 0 0 22px;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
 .local-track-name {
+  flex: 1;
+  min-width: 0;
   font-size: 13px;
   font-weight: 600;
   color: #E8C6A3;
@@ -2037,6 +2067,21 @@ input:checked + .slider:before {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Calsan parcadaki ucgen: CSS ile cizilir, emoji kullanilmaz */
+.local-track-indicator {
+  flex: 0 0 8px;
+  width: 0;
+  height: 0;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  border-left: 8px solid transparent;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.local-track:hover .local-track-indicator { opacity: 0.6; }
+.local-track.current .local-track-indicator { border-left-color: var(--accent-red); opacity: 1; }
 
 .local-track-meta {
   flex-shrink: 0;

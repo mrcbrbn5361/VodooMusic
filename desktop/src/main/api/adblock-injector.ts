@@ -151,7 +151,9 @@ export const ADBLOCK_INJECTION_JS = `(() => {
           // Reklam bitti: hiz ve sessizligi normale dondur (sarki 16x'te veya sessiz kalmasin)
           try {
             if (window.__vodoo_should_play && v) {
-              if (v.playbackRate !== 1) v.playbackRate = 1;
+              // Kullanici oynatma hizini koru (reklam sonrasi 1x'e sifirlama).
+              const rate = Number(window.__vodoo_playback_rate) || 1;
+              if (v.playbackRate !== rate) v.playbackRate = rate;
               if (v.muted) v.muted = false;
             }
           } catch {}
@@ -285,3 +287,9 @@ export const DISABLE_AUTOPLAY_JS = `(() => {
     }
   } catch {}
 })();`;
+
+/** Reklam betigini kullanici oynatma hiziyla birlikte enjekte et. */
+export function adblockInjectionJs(rate: number = 1): string {
+  const safe = [0.5, 0.75, 1, 1.25, 1.5, 2].includes(rate) ? rate : 1;
+  return `(() => { window.__vodoo_playback_rate = ${safe}; ${ADBLOCK_INJECTION_JS} })();`;
+}
