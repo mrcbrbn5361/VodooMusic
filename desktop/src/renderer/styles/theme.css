@@ -984,6 +984,20 @@ body {
   border: 1px solid var(--accent-red);
 }
 
+.queue-item.dragging {
+  opacity: 0.45;
+}
+
+.queue-item.drop-target {
+  box-shadow: inset 0 2px 0 var(--accent-red);
+}
+
+.music-card.dragging { opacity: 0.45; }
+
+.music-card.drop-target {
+  box-shadow: 0 0 0 2px rgba(197, 29, 32, 0.75), 0 0 18px rgba(214, 106, 54, 0.35);
+}
+
 .queue-item-thumb {
   width: 40px;
   height: 40px;
@@ -1491,6 +1505,7 @@ input:checked + .slider:before {
   grid-column: 1 / -1;
   display: flex;
   justify-content: center;
+  gap: 10px;
   margin-top: 18px;
 }
 
@@ -1740,6 +1755,30 @@ input:checked + .slider:before {
   flex: 0 0 auto;
 }
 
+/* Kuyruktan kaldir dugmesi (Spotify "Remove from queue") */
+.queue-item-remove {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid rgba(197, 29, 32, 0.28);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.55;
+  transition: all 0.18s ease;
+}
+
+.queue-item-remove:hover,
+.queue-item-remove:focus-visible {
+  opacity: 1;
+  color: #F04435;
+  background: rgba(197, 29, 32, 0.25);
+  border-color: rgba(240, 68, 53, 0.6);
+}
+
 /* Kart ustunde "siraya ekle" dugmesi (hover ile belirir) */
 .card-queue-btn {
   position: absolute;
@@ -1772,10 +1811,105 @@ input:checked + .slider:before {
   box-shadow: 0 0 14px rgba(197,29,32, 0.5);
 }
 
+/* Kart ustunde "listeye ekle" dugmesi */
+.card-playlist-btn {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid rgba(214,106,54, 0.4);
+  background: rgba(5,3,3, 0.82);
+  color: #E8C6A3;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transform: scale(0.85);
+  transition: all 0.18s ease;
+  z-index: 3;
+}
+
+.music-card:hover .card-playlist-btn,
+.card-playlist-btn:focus-visible {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.card-playlist-btn:hover {
+  background: rgba(214,106,54, 0.32);
+  box-shadow: 0 0 14px rgba(214,106,54, 0.45);
+}
+
+/* Listeye ekle aciliri (Spotify "Add to playlist") */
+.playlist-picker {
+  position: fixed;
+  width: 230px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 8px;
+  border-radius: 12px;
+  border: 1px solid rgba(197,29,32, 0.35);
+  background: rgba(25,6,5, 0.94);
+  backdrop-filter: blur(20px);
+  box-shadow: 0 10px 30px rgba(0,0,0,0.6), 0 0 20px rgba(214,106,54,0.18);
+  z-index: 90;
+}
+
+.playlist-picker-title {
+  padding: 4px 8px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.playlist-picker-item,
+.playlist-picker-new {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #E8C6A3;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.playlist-picker-item:hover,
+.playlist-picker-new:hover {
+  background: rgba(197,29,32, 0.24);
+}
+
+.playlist-picker-item span {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.playlist-picker-new {
+  margin-top: 6px;
+  border-top: 1px solid rgba(197,29,32,0.2);
+  border-radius: 0 0 8px 8px;
+  color: var(--body);
+}
+
+.playlist-picker-empty {
+  padding: 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
 .playlist-delete {
   position: absolute;
   top: 8px;
-  right: 8px;
+  right: 44px;
   width: 30px;
   height: 30px;
   border-radius: 50%;
@@ -1791,6 +1925,302 @@ input:checked + .slider:before {
 .playlist-delete:hover {
   background: rgba(240,68,53, 0.3);
   box-shadow: 0 0 14px rgba(240,68,53, 0.5);
+}
+
+.playlist-duplicate {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid rgba(214,106,54, 0.45);
+  background: rgba(5,3,3, 0.85);
+  color: #D66A36;
+  font-size: 15px;
+  cursor: pointer;
+  z-index: 3;
+  transition: all 0.18s ease;
+}
+
+.playlist-duplicate:hover {
+  background: rgba(214,106,54, 0.3);
+  box-shadow: 0 0 14px rgba(214,106,54, 0.5);
+}
+
+/* Liste icindeki sarkiyi listedan cikar (Spotify "Remove from playlist") */
+.playlist-track-remove {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid rgba(197,29,32, 0.4);
+  background: rgba(5,3,3, 0.82);
+  color: #E8C6A3;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.6;
+  z-index: 3;
+  transition: all 0.18s ease;
+}
+
+.music-card:hover .playlist-track-remove,
+.playlist-track-remove:focus-visible {
+  opacity: 1;
+  color: #F04435;
+  background: rgba(197,29,32, 0.28);
+  box-shadow: 0 0 14px rgba(197,29,32, 0.45);
+}
+
+.playlist-rename-input {
+  width: min(280px, 70%);
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(197,29,32, 0.5);
+  background: rgba(5,3,3, 0.9);
+  color: #E8C6A3;
+  font-size: 12.5px;
+  font-weight: 600;
+  outline: none;
+}
+
+/* Yerel Dosyalar oynaticisi */
+.local-files-card {
+  width: min(620px, 92vw);
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.local-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.local-track-list {
+  flex: 1;
+  min-height: 80px;
+  max-height: 340px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.local-track {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(197,29,32, 0.16);
+  background: rgba(232,198,163, 0.04);
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.local-track:hover { background: rgba(197,29,32, 0.14); }
+.local-track.current { border-color: rgba(197,29,32, 0.6); background: rgba(214,106,54, 0.16); }
+
+.local-track-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #E8C6A3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.local-track-meta {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.local-player-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(197,29,32, 0.18);
+}
+
+.local-time {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.local-seek {
+  flex: 1;
+  accent-color: var(--accent-red);
+}
+
+/* Mini Player (Spotify tarzi kompak, cam efektli) */
+.mini-player {
+  position: fixed;
+  right: 24px;
+  bottom: 96px;
+  width: 330px;
+  display: none;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(197, 29, 32, 0.28);
+  background: rgba(25, 6, 5, 0.88);
+  backdrop-filter: blur(20px);
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.55), 0 0 24px rgba(214, 106, 54, 0.16);
+  z-index: 80;
+}
+
+.mini-player.visible { display: flex; }
+
+.mini-thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid rgba(197, 29, 32, 0.35);
+}
+
+.mini-info { flex: 1; min-width: 0; }
+
+.mini-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #E8C6A3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mini-artist {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mini-progress {
+  height: 2px;
+  margin-top: 6px;
+  border-radius: 2px;
+  background: rgba(232, 198, 163, 0.12);
+}
+
+.mini-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 2px;
+  background: var(--accent-red);
+  box-shadow: 0 0 8px rgba(197, 29, 32, 0.6);
+}
+
+.mini-btn {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(197, 29, 32, 0.25);
+  background: rgba(5, 3, 3, 0.5);
+  color: var(--body);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.mini-btn:hover {
+  color: #E8C6A3;
+  border-color: rgba(197, 29, 32, 0.6);
+  box-shadow: 0 0 12px rgba(214, 106, 54, 0.35);
+}
+
+.mini-btn.mini-play {
+  width: 32px;
+  height: 32px;
+  color: #E8C6A3;
+  background: rgba(197, 29, 32, 0.25);
+  border-color: rgba(197, 29, 32, 0.5);
+}
+
+.mini-btn.mini-close { border-color: transparent; background: transparent; font-size: 17px; }
+
+.setting-select {
+  flex-shrink: 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(232,198,163,0.06);
+  color: #E8C6A3;
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  outline: none;
+}
+
+.setting-select:focus-visible { border-color: rgba(197,29,32,0.65); }
+
+/* Klavye kisayollari (ayarlar) */
+.shortcut-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 16px;
+  width: 100%;
+}
+
+.shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--body);
+}
+
+.shortcut-key {
+  min-width: 54px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(197,29,32, 0.35);
+  background: rgba(232,198,163,0.06);
+  color: #E8C6A3;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.shortcut-key:hover { border-color: rgba(197,29,32,0.7); }
+.shortcut-key.recording {
+  color: #F04435;
+  border-color: #F04435;
+  box-shadow: 0 0 12px rgba(240,68,53,0.4);
+}
+
+/* Oynatma hizi dugmesi */
+.speed-btn {
+  min-width: 38px;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--body);
+}
+
+.speed-btn:hover {
+  color: #E8C6A3;
+  border-color: rgba(197, 29, 32, 0.55);
 }
 
 /* Uyku zamanlayici dugmesi */
@@ -1842,4 +2272,36 @@ input:checked + .slider:before {
 .queue-save-row .ctrl-btn:hover {
   color: #E8C6A3;
   border-color: rgba(197,29,32, 0.5);
+}
+
+/* Klavye odagi: yeni dugmeler de ayni neon cerceveyi alir (renk degismez) */
+#btnLocalFiles:focus-visible,
+#btnSpeed:focus-visible,
+#btnToggleMini:focus-visible,
+.mini-btn:focus-visible,
+.queue-item-remove:focus-visible,
+.playlist-track-remove:focus-visible {
+  outline: 2px solid var(--accent-red);
+  outline-offset: 2px;
+}
+
+/* Dar pencerede player bar tasmaz: oncelik dusuk kontroller gizlenir */
+@media (max-width: 1180px) {
+  .player-right .sleep-btn,
+  .player-right .speed-btn { display: none; }
+}
+
+@media (max-width: 980px) {
+  .player-right .equalizer { display: none; }
+  .mini-player { right: 12px; bottom: 88px; }
+}
+
+/* Sistem "hareketi azalt" diyorsa animasyonlar durur; palet korunur */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
 }

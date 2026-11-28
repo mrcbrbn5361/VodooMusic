@@ -134,15 +134,15 @@
     </div>
 
     <!-- Bottom Player Bar -->
-    <footer class="player-bar">
+    <footer class="player-bar" role="region" aria-label="Oynatıcı">
       <!-- Left Track Info -->
       <div class="player-left">
         <div class="player-thumb-wrap">
           <img src="./logo.png" alt="Track Art" id="playerThumb" class="player-thumb" onerror="this.src='./logo.png'" />
         </div>
         <div class="player-track-info">
-          <div class="player-track-title" id="playerTitle">Vodoo Music</div>
-          <div class="player-track-artist" id="playerArtist">Bir şarkı seçin ve çalmaya başlayın</div>
+          <div class="player-track-title" id="playerTitle" aria-live="polite">Vodoo Music</div>
+          <div class="player-track-artist" id="playerArtist" aria-live="polite">Bir şarkı seçin ve çalmaya başlayın</div>
         </div>
         <button class="like-btn" id="btnLike" title="Beğen (L Tuşu)">
           <svg width="20" height="20" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" fill="currentColor"/></svg>
@@ -186,6 +186,12 @@
         <!-- Uyku zamanlayıcısı: tıkladıkça kapalı → 15 → 30 → 60 → 120 dk -->
         <button class="ctrl-btn sleep-btn" id="btnSleep" title="Uyku zamanlayıcısı">⏱</button>
 
+        <!-- Oynatma hizi: tikladikca 1x -> 1.25x -> 1.5x -> 2x -> 0.75x -> 0.5x -->
+        <button class="ctrl-btn speed-btn" id="btnSpeed" title="Oynatma hızı: 1×" aria-label="Oynatma hızı">1×</button>
+
+        <!-- Yerel dosya oynaticisi (ana motordan bagimsiz) -->
+        <button class="ctrl-btn" id="btnLocalFiles" title="Yerel Dosyalar" aria-label="Yerel dosyalar">📁</button>
+
         <!-- Live Neon Equalizer -->
         <div class="equalizer" id="equalizer" title="Canlı Ses Ekolayzırı">
           <div class="eq-bar"></div>
@@ -215,6 +221,11 @@
           <svg width="20" height="20" viewBox="0 0 24 24"><path d="M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z" fill="currentColor"/></svg>
         </button>
 
+        <!-- Mini Oynatıcı (Spotify tarzi kompak gorunum) -->
+        <button class="ctrl-btn" id="btnToggleMini" title="Mini Oynatıcı">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M19 11h-8v6h8v-6zm4 8V4.98C23 3.88 22.1 3 21 3H3c-1.1 0-2 .88-2 1.98V19c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2zm-2 .02H3V4.97h18v14.05z"/></svg>
+        </button>
+
         <!-- Volume -->
         <div class="volume-row">
           <button class="volume-btn" id="btnMute" title="Sessize Al (M Tuşu)">
@@ -224,6 +235,40 @@
         </div>
       </div>
     </footer>
+  </div>
+
+  <!-- Mini Player (Spotify tarzi kompak gorunum) -->
+  <div id="miniPlayer" class="mini-player" aria-label="Mini oynatıcı">
+    <img id="miniThumb" class="mini-thumb" src="./logo.png" alt="" />
+    <div class="mini-info">
+      <div id="miniTitle" class="mini-title">Vodoo Music</div>
+      <div id="miniArtist" class="mini-artist">Bir şarkı seçilmedi</div>
+      <div class="mini-progress"><div id="miniProgressFill" class="mini-progress-fill"></div></div>
+    </div>
+    <button class="mini-btn" id="btnMiniPrev" title="Önceki" aria-label="Önceki">⏮</button>
+    <button class="mini-btn mini-play" id="btnMiniPlay" title="Oynat/Duraklat" aria-label="Oynat veya duraklat">▶</button>
+    <button class="mini-btn" id="btnMiniNext" title="Sonraki" aria-label="Sonraki">⏭</button>
+    <button class="mini-btn mini-close" id="btnMiniClose" title="Kapat" aria-label="Mini oynatıcıyı kapat">×</button>
+  </div>
+
+  <!-- Yerel Dosyalar (bagimsiz oynatici) -->
+  <div class="modal-overlay" id="localFilesModal">
+    <div class="modal-card local-files-card">
+      <div class="modal-header">
+        <h3 class="modal-title">📁 Yerel Dosyalar</h3>
+        <button class="modal-close-btn" id="btnCloseLocalFiles">&times;</button>
+      </div>
+      <p class="local-hint">Bilgisayarındaki müzik dosyaları burada çalınır. Ana oynatıcıyı, Discord durumunu ve Birlikte Dinle'yi etkilemez.</p>
+      <button class="ctrl-btn" id="btnPickLocal">＋ Dosya seç</button>
+      <div id="localTrackList" class="local-track-list"></div>
+      <div class="local-player-row">
+        <button class="ctrl-btn" id="localPrev" title="Önceki">⏮</button>
+        <button class="ctrl-btn" id="localPlay" title="Oynat/Duraklat">▶</button>
+        <button class="ctrl-btn" id="localNext" title="Sonraki">⏭</button>
+        <span id="localTime" class="local-time">0:00 / 0:00</span>
+        <input type="range" id="localSeek" class="local-seek" min="0" max="1000" value="0" aria-label="Konum" />
+      </div>
+    </div>
   </div>
 
   <!-- Toast Notification Container -->
@@ -264,6 +309,36 @@
              açık olmalıdır. Tarayıcıdaki Discord'da çalışmaz; masaüstü uygulaması gerekir.
              Uygulama profilinde <b>“Voodo Music”</b> adıyla görünür.</p>
         </div>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-info">
+          <h4>▶️ Otomatik Oynatma</h4>
+          <p>Şarkı bitince sıradaki parçaya geçer. Kapatılırsa sırada olsa bile durur.</p>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="settingAutoplay" checked aria-label="Otomatik oynatma">
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-info">
+          <h4>🎲 Karıştırma Modu</h4>
+          <p><b>Klasik:</b> tam rastgele. <b>Tekrarı azalt:</b> yakında çalan parçalar sıranın sonuna itilir (Spotify "fewer repeats").</p>
+        </div>
+        <select id="settingShuffleMode" class="setting-select" aria-label="Karıştırma modu">
+          <option value="classic">Klasik</option>
+          <option value="smart">Tekrarı azalt</option>
+        </select>
+      </div>
+
+      <div class="setting-row" style="flex-direction: column; align-items: flex-start; gap: 8px;">
+        <div class="setting-info" style="width: 100%;">
+          <h4>⌨️ Klavye Kısayolları</h4>
+          <p>Bir tuşa tıkla, ardından yeni tuşa bas. Esc ile iptal edilir.</p>
+        </div>
+        <div id="shortcutList" class="shortcut-list"></div>
       </div>
 
       <!-- Gelişmiş: normal kullanıcı görmez, kod/ID sızması olmasın -->

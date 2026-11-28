@@ -31,6 +31,9 @@ export class QueueManager {
   private radioGen: number = 0;
   private isFetchingRelated: boolean = false;
   private lastRelatedVideoId: string = '';
+  /** Spotify "fewer repeats" modu: yakinda calinanlar siranin sonuna itilir. */
+  private shuffleMode: 'classic' | 'smart' = 'classic';
+  private recentShuffleIds: string[] = [];
 
   /** Kuyruk degistiginde UI ve parti sync'i tetiklemek icin dinleyici */
   public onQueueChanged?: () => void;
@@ -48,8 +51,28 @@ export class QueueManager {
   }
 
   public setCurrentIndex(index: number): void {
+    if (this.shuffleMode === 'smart' && this.currentIndex >= 0 && this.currentIndex !== index) {
+      this.notePlayed(this.queue[this.currentIndex]?.id);
+    }
     this.currentIndex = index;
     this.syncShufflePos();
+  }
+
+  public getShuffleMode(): 'classic' | 'smart' {
+    return this.shuffleMode;
+  }
+
+  public setShuffleMode(mode: 'classic' | 'smart'): void {
+    if (mode !== 'classic' && mode !== 'smart') return;
+    this.shuffleMode = mode;
+    if (mode === 'classic') this.recentShuffleIds = [];
+    if (this.isShuffled) this.rebuildShuffleOrder();
+  }
+
+  private notePlayed(id?: string): void {
+    if (!id) return;
+    this.recentShuffleIds = [id, ...this.recentShuffleIds.filter((x) => x !== id)]
+      .slice(0, Math.max(6, Math.floor(this.queue.length / 2)));
   }
 
   public getCurrentTrack(): Track | null {
@@ -101,7 +124,14 @@ export class QueueManager {
       return;
     }
     const rest = this.queue.map((_, i) => i).filter((i) => i !== this.currentIndex);
-    this.shuffleOrder = [this.currentIndex, ...shuffled(rest)];
+    let order = shuffled(rest);
+    if (this.shuffleMode === 'smart' && this.recentShuffleIds.length) {
+      const recent = new Set(this.recentShuffleIds);
+      const fresh = order.filter((i) => !recent.has(this.queue[i].id));
+      const played = order.filter((i) => recent.has(this.queue[i].id));
+      order = [...fresh, ...played];
+    }
+    this.shuffleOrder = [this.currentIndex, ...order];
     this.shufflePos = 0;
   }
 
@@ -190,6 +220,44 @@ export class QueueManager {
     return { at, isDuplicate };
   }
 
+  /**
+   * Kuyruktan bir parcayi cikar (Spotify "Remove from queue").
+   * Calan parca cikarilissa siradaki parcaya (karisik modda shuffle sirasina) gecer.
+   */
+  public removeAt(index: number): { removedCurrent: boolean; nextIndex: number } {
+    const result = { removedCurrent: false, nextIndex: this.currentIndex };
+    if (index < 0 || index >= this.queue.length) return result;
+
+    const removedCurrent = index === this.currentIndex;
+    const nextInShuffle = this.shuffleOrder[this.shufflePos + 1];
+    this.queue.splice(index, 1);
+
+    if (this.isShuffled) {
+      this.shuffleOrder = this.shuffleOrder
+        .filter((x) => x !== index)
+        .map((x) => (x > index ? x - 1 : x));
+      if (removedCurrent) {
+        const candidate = nextInShuffle === undefined ? undefined : (nextInShuffle > index ? nextInShuffle - 1 : nextInShuffle);
+        this.currentIndex = candidate ?? this.shuffleOrder[0] ?? (this.queue.length ? 0 : -1);
+      } else if (index < this.currentIndex) {
+        this.currentIndex -= 1;
+      }
+      if (this.currentIndex >= 0 && !this.shuffleOrder.includes(this.currentIndex)) {
+        this.shuffleOrder.splice(Math.min(this.shufflePos, this.shuffleOrder.length), 0, this.currentIndex);
+      }
+      this.shufflePos = Math.max(0, this.shuffleOrder.indexOf(this.currentIndex));
+    } else if (index < this.currentIndex) {
+      this.currentIndex -= 1;
+    } else if (removedCurrent) {
+      this.currentIndex = this.queue.length ? Math.min(index, this.queue.length - 1) : -1;
+    }
+
+    result.removedCurrent = removedCurrent;
+    result.nextIndex = this.currentIndex;
+    this.onQueueChanged?.();
+    return result;
+  }
+
   /** Motorun kendi kendine gectigi (kuyruk disi) parcayi siraya isler. */
   public insertAdopted(track: Track): number {
     const at = this.currentIndex + 1;
@@ -224,6 +292,37 @@ export class QueueManager {
       this.onQueueChanged?.();
     }
     return added;
+  }
+
+  /** Bir kuyruk indisini from->to tasirken diger indislerin yeni konumu. */
+  private static mapMovedIndex(i: number, from: number, to: number): number {
+    if (i === from) return to;
+    if (from < to && i > from && i <= to) return i - 1;
+    if (from > to && i >= to && i < from) return i + 1;
+    return i;
+  }
+
+  /** Kuyrukta surukleyerek siralama; calan parca ve shuffle sirasi korunur. */
+  public move(from: number, to: number): boolean {
+    const len = this.queue.length;
+    if (from < 0 || to < 0 || from >= len || to >= len || from === to) return false;
+    const oldCurrent = this.currentIndex;
+    const [item] = this.queue.splice(from, 1);
+    this.queue.splice(to, 0, item);
+
+    const mapped = (i: number) => QueueManager.mapMovedIndex(i, from, to);
+    this.currentIndex = oldCurrent >= 0 ? mapped(oldCurrent) : -1;
+    if (this.isShuffled) {
+      this.shuffleOrder = this.shuffleOrder.map(mapped);
+      const pos = this.shuffleOrder.indexOf(this.currentIndex);
+      if (pos !== -1) {
+        this.shufflePos = pos;
+      } else {
+        this.shuffleOrder.splice(Math.min(this.shufflePos, this.shuffleOrder.length), 0, this.currentIndex);
+      }
+    }
+    this.onQueueChanged?.();
+    return true;
   }
 
   /** Kuyruk cok buyurse geride kalan calinmis basi budar (en fazla 50 kayit). */

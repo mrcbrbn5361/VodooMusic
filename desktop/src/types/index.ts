@@ -52,6 +52,14 @@ export interface AppSettings {
   volume: number;
   repeat: 'off' | 'all' | 'one';
   shuffle: boolean;
+  /** Spotify paritesi: klasik rastgele vs. tekrari azalt (smart) */
+  shuffleMode?: 'classic' | 'smart';
+  /** Spotify "desktop.settings.autoplay": sarki bitince otomatik devam */
+  autoplay?: boolean;
+  /** Kalici oynatma hizi (1 = normal) */
+  playbackRate?: number;
+  /** Klavye kodu -> aksiyon haritasi */
+  shortcuts?: Record<string, string>;
   /** Birlikte Dinle odasinda gorunecek kullanici adi (partide gosterilir) */
   discordDisplayName?: string;
 }

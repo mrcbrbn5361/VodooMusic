@@ -1,5 +1,6 @@
 import RPC from 'discord-rpc';
 import type { Track, PlaybackStatus } from '../../types/index.js';
+import { smallImageText, clampPresenceText } from './presenceText.js';
 
 // Vodoo Discord Application ID. Discord Developer Portal'da olusturulan
 // uygulamanin ID'si buraya yazilir; VODOO_DISCORD_CLIENT_ID ortam degiskeni
@@ -30,6 +31,7 @@ export class DiscordRpcManager {
   private lastSentDuration: number = 0;
   private throttleTimeout: NodeJS.Timeout | null = null;
   private pendingPayload: { track: Track | null; status: PlaybackStatus; currentTime: number } | null = null;
+  private partyActive: boolean = false;
   private statusCallback?: (s: { connected: boolean; enabled: boolean }) => void;
 
   constructor(enabled: boolean = true, customClientId?: string) {
@@ -171,7 +173,8 @@ export class DiscordRpcManager {
     }
   }
 
-  public update(track: Track | null, status: PlaybackStatus, currentTime: number = 0): void {
+  public update(track: Track | null, status: PlaybackStatus, currentTime: number = 0, partyActive?: boolean): void {
+    if (typeof partyActive === 'boolean') this.partyActive = partyActive;
     this.currentTrack = track;
     this.currentStatus = status;
     this.currentTime = currentTime;
@@ -312,7 +315,7 @@ export class DiscordRpcManager {
         large_image: largeImage,
         large_text: `${(album || track.title || 'Vodoo Music').slice(0, 60)} • github.com/mrcbrbn5361/VodooMusic`.slice(0, 128),
         small_image: defaultLogo,
-        small_text: isPlaying ? 'Çalıyor • Vodoo Music' : '⏸️ Duraklatıldı • Vodoo Music'
+        small_text: clampPresenceText(smallImageText(isPlaying, this.partyActive))
       };
 
       const trackId = track.id;
@@ -330,7 +333,7 @@ export class DiscordRpcManager {
           state: safeState,
           assets,
           buttons,
-          instance: true
+          instance: false
         };
 
         const sendPromise = (this.rpc as any).request

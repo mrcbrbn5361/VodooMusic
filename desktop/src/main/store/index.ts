@@ -15,6 +15,7 @@ export interface LocalStoreData {
   likedTracks: Track[];
   history: Track[];
   queue: Track[];
+  queueIndex: number;
   playlists: UserPlaylist[];
   followedArtists: FollowedArtist[];
 }
@@ -28,11 +29,19 @@ const defaultData: LocalStoreData = {
     botServerPort: 9864,
     volume: 0.8,
     repeat: 'off',
-    shuffle: false
+    shuffle: false,
+    shuffleMode: 'classic',
+    autoplay: true,
+    playbackRate: 1,
+    shortcuts: {
+      playPause: 'Space', next: 'KeyN', prev: 'KeyP',
+      like: 'KeyL', mute: 'KeyM', shuffle: 'KeyS'
+    }
   },
   likedTracks: [],
   history: [],
   queue: [],
+  queueIndex: 0,
   playlists: [],
   followedArtists: []
 };
@@ -113,6 +122,23 @@ export class AppStore {
     return this.data.history;
   }
 
+  // ---- Kalici calma sirasi (Spotify oturum geri yukleme) ----
+  public saveQueue(queue: Track[], currentIndex: number): void {
+    const clean = (Array.isArray(queue) ? queue : [])
+      .filter((t) => t && t.id)
+      .slice(0, 500)
+      .map((t) => ({ ...t }));
+    this.data.queue = clean;
+    this.data.queueIndex = clean.length ? Math.max(0, Math.min(currentIndex, clean.length - 1)) : 0;
+    this.save();
+  }
+
+  public getQueueState(): { queue: Track[]; currentIndex: number } {
+    const queue = Array.isArray(this.data.queue) ? this.data.queue.filter((t) => t && t.id) : [];
+    const idx = Number(this.data.queueIndex) || 0;
+    return { queue, currentIndex: Math.max(0, Math.min(idx, Math.max(0, queue.length - 1))) };
+  }
+
   // ---- Kullanici calisma listeleri (yerel, Spotify tarzi) ----
   public getPlaylists(): UserPlaylist[] {
     if (!Array.isArray(this.data.playlists)) this.data.playlists = [];
@@ -141,6 +167,30 @@ export class AppStore {
     return true;
   }
 
+  public duplicatePlaylist(id: string): UserPlaylist | null {
+    const pl = this.getPlaylists().find((p) => p.id === id);
+    if (!pl) return null;
+    const copy: UserPlaylist = {
+      id: `pl_${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`,
+      name: `${pl.name} (kopya)`.slice(0, 60),
+      createdAt: Date.now(),
+      tracks: pl.tracks.map((t) => ({ ...t }))
+    };
+    this.getPlaylists().unshift(copy);
+    this.save();
+    return copy;
+  }
+
+  public renamePlaylist(id: string, name: string): boolean {
+    const pl = this.getPlaylists().find((p) => p.id === id);
+    if (!pl) return false;
+    const clean = String(name || '').trim().slice(0, 60);
+    if (!clean || clean === pl.name) return false;
+    pl.name = clean;
+    this.save();
+    return true;
+  }
+
   public playlistAdd(id: string, track: Track): boolean {
     const pl = this.getPlaylists().find((p) => p.id === id);
     if (!pl || !track || !track.id) return false;
@@ -157,6 +207,17 @@ export class AppStore {
     pl.tracks = pl.tracks.filter((t) => t.id !== trackId);
     if (pl.tracks.length !== before) this.save();
     return pl.tracks.length !== before;
+  }
+
+  public playlistMove(id: string, from: number, to: number): boolean {
+    const pl = this.getPlaylists().find((p) => p.id === id);
+    if (!pl) return false;
+    const len = pl.tracks.length;
+    if (!Number.isFinite(from) || !Number.isFinite(to) || from < 0 || to < 0 || from >= len || to >= len || from === to) return false;
+    const [item] = pl.tracks.splice(from, 1);
+    pl.tracks.splice(to, 0, item);
+    this.save();
+    return true;
   }
 
   // ---- Takip Edilen Sanatcilar ----

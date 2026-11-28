@@ -17,6 +17,13 @@ import { loadExplore as loadExploreView } from './explore';
 import { playlistManager, type PlaylistContext } from './playlistManager';
 import { libraryManager, type LibraryContext } from './libraryManager';
 import { LyricsManager } from './lyricsManager';
+import { nextPlaybackRate, normalizePlaybackRate, rateLabel } from './playbackRate';
+import {
+  SHORTCUT_ACTIONS, SHORTCUT_LABELS, DEFAULT_SHORTCUTS,
+  normalizeShortcuts, actionForCode, codeLabel, type ShortcutAction
+} from './shortcuts';
+import { dedupeLocalTracks, displayName, formatBytes, type LocalTrack } from './localPlayer';
+import { shouldAutoAdvance, normalizeAutoplay } from './playbackPolicy';
 
 // Declare window.api type from preload
 declare global {
@@ -81,6 +88,15 @@ const lyricsDrawer = document.getElementById('lyricsDrawer') as HTMLElement;
 const btnToggleLyrics = document.getElementById('btnToggleLyrics') as HTMLButtonElement;
 const btnCloseLyrics = document.getElementById('btnCloseLyrics') as HTMLButtonElement;
 
+// Mini Player Elements (Spotify tarzi kompak gorunum)
+const miniPlayer = document.getElementById('miniPlayer') as HTMLElement;
+const miniThumb = document.getElementById('miniThumb') as HTMLImageElement;
+const miniTitle = document.getElementById('miniTitle') as HTMLElement;
+const miniArtist = document.getElementById('miniArtist') as HTMLElement;
+const miniProgressFill = document.getElementById('miniProgressFill') as HTMLElement;
+const btnToggleMini = document.getElementById('btnToggleMini') as HTMLButtonElement;
+const btnMiniPlay = document.getElementById('btnMiniPlay') as HTMLButtonElement;
+
 // Player Bar Elements
 const playerThumb = document.getElementById('playerThumb') as HTMLImageElement;
 const playerTitle = document.getElementById('playerTitle') as HTMLElement;
@@ -93,6 +109,14 @@ const btnPrev = document.getElementById('btnPrev') as HTMLButtonElement;
 const btnNext = document.getElementById('btnNext') as HTMLButtonElement;
 const btnShuffle = document.getElementById('btnShuffle') as HTMLButtonElement;
 const btnRepeat = document.getElementById('btnRepeat') as HTMLButtonElement;
+const btnSpeed = document.getElementById('btnSpeed') as HTMLButtonElement;
+let playbackRate: number = 1;
+let autoplayEnabled: boolean = true;
+let shortcuts = normalizeShortcuts(DEFAULT_SHORTCUTS);
+// Yerel dosya oynaticisi ana YT motorundan tamamen bagimsizdir.
+let localTracks: LocalTrack[] = [];
+let localIndex = -1;
+let localAudio: HTMLAudioElement | null = null;
 const progressBar = document.getElementById('progressBar') as HTMLElement;
 const progressFill = document.getElementById('progressFill') as HTMLElement;
 const currentTimeLabel = document.getElementById('currentTimeLabel') as HTMLElement;
@@ -231,9 +255,95 @@ if (titlebar) {
   });
 }
 
+/** Shortcut ayarlarini calma zamaninda uygula. */
+function runShortcut(action: ShortcutAction): void {
+  if (action === 'playPause') togglePlayPause();
+  else if (action === 'next') playNext();
+  else if (action === 'prev') playPrev();
+  else if (action === 'like') btnLike.click();
+  else if (action === 'mute') btnMute.click();
+  else if (action === 'shuffle') btnShuffle.click();
+}
+
+/** Ayarlar ekranindaki kisayol satirlarini olustur. */
+function renderShortcutList(): void {
+  const host = document.getElementById('shortcutList');
+  if (!host) return;
+  host.innerHTML = '';
+  SHORTCUT_ACTIONS.forEach((action) => {
+    const row = document.createElement('div');
+    row.className = 'shortcut-row';
+    const label = document.createElement('span');
+    label.textContent = SHORTCUT_LABELS[action];
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'shortcut-key';
+    btn.textContent = codeLabel(shortcuts[action]);
+    btn.title = `${SHORTCUT_LABELS[action]}: ${codeLabel(shortcuts[action])}`;
+    btn.addEventListener('click', () => startShortcutRecord(action, btn));
+    row.appendChild(label);
+    row.appendChild(btn);
+    host.appendChild(row);
+  });
+}
+
+/** Bir kisayolu kaydetmek icin sonraki tus basimini yakala. */
+function startShortcutRecord(action: ShortcutAction, btn: HTMLButtonElement): void {
+  document.querySelectorAll('.shortcut-key.recording').forEach((el) => el.classList.remove('recording'));
+  btn.classList.add('recording');
+  btn.textContent = 'Tuşa bas…';
+  const onKey = (e: KeyboardEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    window.removeEventListener('keydown', onKey, true);
+    btn.classList.remove('recording');
+    if (e.code !== 'Escape') {
+      shortcuts = normalizeShortcuts({ ...shortcuts, [action]: e.code });
+      window.api?.updateSettings?.({ shortcuts })?.catch?.(() => {});
+      showToast(`⌨️ ${SHORTCUT_LABELS[action]}: ${codeLabel(shortcuts[action])}`);
+    }
+    renderShortcutList();
+  };
+  window.addEventListener('keydown', onKey, true);
+}
+
+/** Oynatma hizini motora, butona ve kalici ayara birlikte uygula. */
+function applyPlaybackRate(rate: number, persist: boolean = true): void {
+  playbackRate = normalizePlaybackRate(rate);
+  if (btnSpeed) {
+    btnSpeed.textContent = rateLabel(playbackRate);
+    btnSpeed.title = `Oynatma hızı: ${rateLabel(playbackRate)}`;
+  }
+  window.api?.setPlaybackRate?.(playbackRate)?.catch?.(() => {});
+  if (persist) window.api?.updateSettings?.({ playbackRate })?.catch?.(() => {});
+}
+
+/** Ana ilerleme cubugu + mini player cubugunu tek yerden guncelle. */
+function setProgressWidth(pct: number): void {
+  const safe = Math.max(0, Math.min(100, Number(pct) || 0));
+  progressFill.style.width = `${safe}%`;
+  if (miniProgressFill) miniProgressFill.style.width = `${safe}%`;
+}
+
+/** Mini oynatici icerigini ve oynat/duraklat ikonunu tazeler. */
+function updateMiniPlayer(): void {
+  if (!miniPlayer) return;
+  if (currentTrack) {
+    miniTitle.textContent = currentTrack.title || 'Vodoo Music';
+    miniArtist.textContent = currentTrack.artist || 'Vodoo Audio';
+    applyThumb(miniThumb, currentTrack.thumbnail || '', currentTrack.id);
+  } else {
+    miniTitle.textContent = 'Vodoo Music';
+    miniArtist.textContent = 'Bir şarkı seçilmedi';
+    miniThumb.src = './logo.png';
+  }
+  if (btnMiniPlay) btnMiniPlay.textContent = isPlaying ? '❚❚' : '▶';
+}
+
 function applyCurrentTrackUI(track: Track) {
   currentTrack = track;
   noteTaste(track);
+  updateMiniPlayer();
   playerTitle.textContent = track.title || 'Vodoo Music';
   playerArtist.textContent = track.artist || 'Vodoo Audio';
   applyThumb(playerThumb, track.thumbnail || '', track.id);
@@ -349,6 +459,8 @@ function queueChangedDebounced(): void {
   if (partyQueueTimer) clearTimeout(partyQueueTimer);
   partyQueueTimer = window.setTimeout(() => {
     partyQueueTimer = null;
+    // Kuyrugu kalici hale getir (Spotify oturum geri yukleme)
+    window.api?.saveQueue?.(queueManager.getQueue(), queueManager.getCurrentIndex())?.catch?.(() => {});
     if (partyRole !== 'host') return;
     const upcoming = queueManager.getUpcomingTracks(8);
     window.api?.sendPartyQueue?.(upcoming);
@@ -403,6 +515,34 @@ async function playQueueIndex(i: number) {
   }
 }
 
+/** Sürükle-bırak ile kuyruk sırasını değiştir (Spotify "Reorder"). */
+function queueMoveAt(from: number, to: number) {
+  if (!queueManager.move(from, to)) return;
+  currentTrack = queueManager.getCurrentTrack();
+  renderQueueList();
+  queueChangedDebounced();
+}
+
+/** Kuyruktan bir parçayı çıkar (Spotify "Remove from queue"). */
+async function queueRemoveAt(i: number) {
+  const res = queueManager.removeAt(i);
+  currentTrack = queueManager.getCurrentTrack();
+  renderQueueList();
+  queueChangedDebounced();
+  if (res.removedCurrent) {
+    if (currentTrack) {
+      await startTrack(currentTrack);
+      queueManager.ensureRadioAhead(currentTrack).catch(() => {});
+    } else {
+      isPlaying = false;
+      userPaused = false;
+      updatePlayPauseUI();
+      window.api?.pause?.().catch(() => {});
+    }
+  }
+  showToast('Sıradan kaldırıldı');
+}
+
 async function startTrack(track: Track, opts?: { startPaused?: boolean }) {
   isTrackEnding = false;
   const startPaused = !!opts?.startPaused;
@@ -420,7 +560,7 @@ async function startTrack(track: Track, opts?: { startPaused?: boolean }) {
   currentDuration = track.duration || 0;
   currentTimeLabel.textContent = '0:00';
   durationLabel.textContent = formatTime(currentDuration);
-  progressFill.style.width = '0%';
+  setProgressWidth(0);
 
   try {
     const ok = await window.api.playTrack(track, { startPaused });
@@ -470,6 +610,7 @@ async function togglePlayPause() {
 }
 
 function updatePlayPauseUI() {
+  updateMiniPlayer();
   if (isPlaying) {
     playIcon.style.display = 'none';
     pauseIcon.style.display = 'block';
@@ -507,10 +648,21 @@ async function advance(auto: boolean) {
   if (seekEndWatch) { window.clearTimeout(seekEndWatch); seekEndWatch = null; }
   if (currentQueue.length === 0) return;
 
+  if (!shouldAutoAdvance(auto, autoplayEnabled)) {
+    isPlaying = false;
+    userPaused = false;
+    updatePlayPauseUI();
+    window.api?.pause?.().catch(() => {});
+    currentTime = 0;
+    setProgressWidth(0);
+    showToast('Otomatik oynatma kapalı');
+    return;
+  }
+
   if (auto && repeatMode === 'one' && currentTrack) {
     currentTime = 0;
     currentTimeLabel.textContent = '0:00';
-    progressFill.style.width = '0%';
+    setProgressWidth(0);
     window.api?.seek?.(0);
     // Kullanicinin bilerek duraklattigi parcayi uyandirma
     if (!userPaused) {
@@ -548,7 +700,7 @@ async function advance(auto: boolean) {
       // Sonda dur: Play'e basilinca son parca bastan baslasin (bitis dongusu olmasin)
       currentTime = 0;
       currentTimeLabel.textContent = '0:00';
-      progressFill.style.width = '0%';
+      setProgressWidth(0);
       window.api?.seek?.(0).catch(() => {});
       showToast('Sıra bitti');
     } else {
@@ -570,7 +722,7 @@ function playPrev() {
     const wasPlaying = isPlaying;
     currentTime = 0;
     currentTimeLabel.textContent = '0:00';
-    progressFill.style.width = '0%';
+    setProgressWidth(0);
     window.api?.seek?.(0);
     // Duraklatilmissa duraklatilmis kalsin; caliyorsa devam etsin
     if (wasPlaying && !isPlaying) {
@@ -586,7 +738,7 @@ function playPrev() {
     // Bastayiz: parcayi basa sar
     currentTime = 0;
     currentTimeLabel.textContent = '0:00';
-    progressFill.style.width = '0%';
+    setProgressWidth(0);
     window.api?.seek?.(0);
     return;
   }
@@ -717,7 +869,7 @@ window.api?.onPlaybackUpdate?.((playback: {
 
   if (currentDuration > 0) {
     const pct = Math.min(100, Math.max(0, (currentTime / currentDuration) * 100));
-    progressFill.style.width = `${pct}%`;
+    setProgressWidth(pct);
   }
 
   const actuallyPlaying = !playback.paused && (playback.playerState === 1 || playback.playerState === 3);
@@ -778,7 +930,7 @@ setInterval(() => {
     : currentTime + 0.25;
   currentTimeLabel.textContent = formatTime(currentTime);
   if (currentDuration > 0) {
-    progressFill.style.width = `${Math.min(100, (currentTime / currentDuration) * 100)}%`;
+    setProgressWidth(Math.min(100, (currentTime / currentDuration) * 100));
   }
   lyricsManager.syncTime(currentTime);
 }, 250);
@@ -791,7 +943,7 @@ progressBar.addEventListener('click', (e: MouseEvent) => {
     const target = ratio * currentDuration;
     currentTime = target;
     currentTimeLabel.textContent = formatTime(target);
-    progressFill.style.width = `${ratio * 100}%`;
+    setProgressWidth(ratio * 100);
     pendingSeek = { t: target, at: Date.now() };
     window.api?.seek?.(target);
     if (target >= currentDuration - 1.5) armSeekEndWatch();
@@ -882,6 +1034,30 @@ btnMute.addEventListener('click', () => {
 btnPlayPause.addEventListener('click', togglePlayPause);
 btnNext.addEventListener('click', playNext);
 btnPrev.addEventListener('click', playPrev);
+btnSpeed?.addEventListener('click', () => applyPlaybackRate(nextPlaybackRate(playbackRate)));
+document.getElementById('settingAutoplay')?.addEventListener('change', (e) => {
+  autoplayEnabled = (e.target as HTMLInputElement).checked;
+  window.api?.updateSettings?.({ autoplay: autoplayEnabled })?.catch?.(() => {});
+});
+document.getElementById('settingShuffleMode')?.addEventListener('change', (e) => {
+  const mode = (e.target as HTMLSelectElement).value === 'smart' ? 'smart' : 'classic';
+  queueManager.setShuffleMode(mode);
+  window.api?.updateSettings?.({ shuffleMode: mode })?.catch?.(() => {});
+  showToast(mode === 'smart' ? '🎲 Tekrarı azalt açık' : '🎲 Klasik karıştırma');
+});
+
+// Mini Player kontrolleri
+btnToggleMini?.addEventListener('click', () => {
+  miniPlayer.classList.toggle('visible');
+  updateMiniPlayer();
+});
+btnMiniPlay?.addEventListener('click', () => togglePlayPause());
+document.getElementById('btnMiniNext')?.addEventListener('click', () => playNext());
+document.getElementById('btnMiniPrev')?.addEventListener('click', () => playPrev());
+document.getElementById('btnMiniClose')?.addEventListener('click', () => {
+  miniPlayer.classList.remove('visible');
+  btnToggleMini?.classList.remove('active');
+});
 
 btnShuffle.addEventListener('click', () => {
   isShuffled = queueManager.toggleShuffle();
@@ -977,6 +1153,7 @@ document.querySelectorAll('.queue-drawer .close, .lyrics-drawer .close, .close-b
 
 function renderQueueList() {
   queueList.innerHTML = '';
+  let dragFrom: number | null = null;
   if (currentQueue.length === 0) {
     queueList.innerHTML = '<div style="color:var(--text-muted); padding:16px;">Sıra boş.</div>';
     return;
@@ -995,9 +1172,44 @@ function renderQueueList() {
         <div class="queue-item-artist">${esc(track.artist)}</div>
       </div>
       <span class="queue-item-duration">${esc(track.durationFormatted || (track.duration ? formatTime(track.duration) : ''))}</span>
+      <button class="queue-item-remove" data-remove="${i}" title="Sıradan kaldır" aria-label="Sıradan kaldır">×</button>
     `;
 
-    item.addEventListener('click', () => {
+    item.draggable = true;
+    item.addEventListener('dragstart', (e) => {
+      dragFrom = i;
+      item.classList.add('dragging');
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', String(i));
+      }
+    });
+    item.addEventListener('dragend', () => {
+      item.classList.remove('dragging');
+      queueList.querySelectorAll('.drop-target').forEach((el) => el.classList.remove('drop-target'));
+      dragFrom = null;
+    });
+    item.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      item.classList.add('drop-target');
+    });
+    item.addEventListener('dragleave', () => item.classList.remove('drop-target'));
+    item.addEventListener('drop', (e) => {
+      e.preventDefault();
+      item.classList.remove('drop-target');
+      const from = dragFrom !== null ? dragFrom : Number(e.dataTransfer?.getData('text/plain') ?? i);
+      if (Number.isFinite(from) && from !== i) queueMoveAt(from, i);
+      dragFrom = null;
+    });
+
+    item.addEventListener('click', (e) => {
+      const removeBtn = (e.target as HTMLElement).closest?.('.queue-item-remove');
+      if (removeBtn) {
+        e.stopPropagation();
+        queueRemoveAt(i).catch(() => {});
+        return;
+      }
       if (currentTrack && currentTrack.id === track.id) {
         togglePlayPause();
       } else {
@@ -1042,6 +1254,7 @@ function renderCards(tracks: Track[], queueContext?: Track[]) {
       <div class="card-thumb-wrap">
         <img src="${esc(track.thumbnail || './logo.png')}" data-thumb="${esc(track.thumbnail || '')}" data-vid="${esc(track.id)}" class="card-thumb" alt="${esc(track.title)}" loading="lazy" onerror="vodooThumb(this)" />
         <button class="card-queue-btn" data-qid="${esc(track.id)}" title="Sıraya ekle">＋</button>
+        <button class="card-playlist-btn" data-plid="${esc(track.id)}" title="Listeye ekle">☰</button>
         <div class="card-play-overlay">
           <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
         </div>
@@ -1051,10 +1264,13 @@ function renderCards(tracks: Track[], queueContext?: Track[]) {
     `;
 
   card.addEventListener('click', (e) => {
-    const qbtn = (e.target as HTMLElement).closest?.('.card-queue-btn');
-    if (qbtn) {
+    const target = e.target as HTMLElement;
+    const qbtn = target.closest?.('.card-queue-btn');
+    const plbtn = target.closest?.('.card-playlist-btn');
+    if (qbtn || plbtn) {
       e.stopPropagation();
-      queueInsertNext(track);
+      if (plbtn) openPlaylistPicker(track, plbtn as HTMLElement);
+      else queueInsertNext(track);
       return;
     }
     if (currentTrack && currentTrack.id === track.id) {
@@ -1077,6 +1293,7 @@ const cardActionHandlers: CardActionHandlers = {
   onPlayTrack: (track, queueContext) => { playTrack(track, queueContext).catch(() => {}); },
   onTogglePlayPause: () => { togglePlayPause(); },
   onQueueInsertNext: (track) => { queueInsertNext(track); },
+  onAddToPlaylist: (track, anchor) => { openPlaylistPicker(track, anchor); },
   getCurrentTrack: () => currentTrack,
   onRenderCards: (tracks, queueContext) => { renderCards(tracks, queueContext); },
   onLoadExplore: () => { loadExplore(); }
@@ -1159,6 +1376,24 @@ navItems.forEach(item => {
 
 // Search & Browse Integration
 setupSearchInput(searchContext);
+
+// Yerel Dosyalar modalı (ayarlar modalıyla ayni kapanma sozlesmesi)
+const localFilesModal = document.getElementById('localFilesModal') as HTMLElement;
+function closeLocalFiles(): void {
+  localFilesModal?.classList.remove('open');
+}
+function isLocalFilesOpen(): boolean {
+  return !!localFilesModal?.classList.contains('open');
+}
+localFilesModal?.addEventListener('click', (e) => {
+  if (e.target === localFilesModal) closeLocalFiles();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && isLocalFilesOpen()) {
+    e.stopPropagation();
+    closeLocalFiles();
+  }
+}, true);
 
 // Settings Modal
 function closeSettings(): void {
@@ -1269,6 +1504,7 @@ let partyRole: PartyRole = 'off';
 let partyRoom = '';
 let partyHostName = '';
 let partyListeners = 0;
+let lastPartyQueueSig = '';
 let partyBadge: HTMLElement | null = null;
 
 let lastToastRole: PartyRole = 'off';
@@ -1280,6 +1516,7 @@ function updatePartyBadge(): void {
   }
 
   if (partyRole === 'off') {
+    lastPartyQueueSig = '';
     btnDiscordInvite?.classList.remove('active');
     if (btnDiscordInvite) {
       btnDiscordInvite.title = "Discord'a Birlikte Dinle Daveti Gönder / Paylaş";
@@ -1357,6 +1594,28 @@ function initParty(): void {
       if (isPlaying) togglePlayPause();
     } else if (action.type === 'resume') {
       if (!isPlaying) togglePlayPause();
+    } else if (action.type === 'queue' && Array.isArray(action.queue) && partyRole === 'follower') {
+      // Hostun sirasini goster (kuyruk degisimi "elle parca degistirdin" sayilmaz).
+      const incoming: Track[] = action.queue
+        .filter((t: any) => t && typeof t.id === 'string' && t.id)
+        .map((t: any) => {
+          const id = String(t.id).slice(0, 20);
+          return {
+            id,
+            title: String(t.title || 'Vodoo Music').slice(0, 120),
+            artist: String(t.artist || 'Vodoo Audio').slice(0, 120),
+            thumbnail: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+            duration: Math.max(0, Math.round(Number(t.duration) || 0))
+          };
+        });
+      const sig = incoming.map((t) => t.id).join(',');
+      if (sig === lastPartyQueueSig) return;
+      lastPartyQueueSig = sig;
+      // Calan parca host sirasinda yoksa baska odadan kalma kuyruk olabilir; uygulama.
+      if (currentTrack && incoming.some((t) => t.id === currentTrack?.id)) {
+        queueManager.setQueueContext(incoming, currentTrack);
+        renderQueueList();
+      }
     }
   });
 
@@ -1383,23 +1642,32 @@ function leavePartyIfFollowing(reason: string): void {
 const SLEEP_STEPS = [0, 15, 30, 60, 120];
 let sleepStepIdx = 0;
 let sleepTimer: number | null = null;
+let sleepPaintTimer: number | null = null;
+let sleepDeadline = 0;
 
 function paintSleepButton(): void {
   if (!btnSleep) return;
   const mins = SLEEP_STEPS[sleepStepIdx];
-  btnSleep.textContent = mins > 0 ? `⏱${mins}` : '⏱';
+  const left = mins > 0 ? Math.max(0, Math.ceil((sleepDeadline - Date.now()) / 60000)) : 0;
+  btnSleep.textContent = mins > 0 ? `⏱${left}` : '⏱';
   btnSleep.classList.toggle('active', mins > 0);
   btnSleep.title = mins > 0
-    ? `Uyku zamanlayıcısı: ${mins} dk sonra duraklat (kapatmak için tıkla)`
+    ? `Uyku zamanlayıcısı: ${left} dk kaldı (kapatmak için tıkla)`
     : 'Uyku zamanlayıcısı (15/30/60/120 dk)';
 }
 
 function armSleepTimer(): void {
   if (sleepTimer) { clearTimeout(sleepTimer); sleepTimer = null; }
+  if (sleepPaintTimer) { clearInterval(sleepPaintTimer); sleepPaintTimer = null; }
   const mins = SLEEP_STEPS[sleepStepIdx];
-  if (mins <= 0) return;
+  if (mins <= 0) { sleepDeadline = 0; paintSleepButton(); return; }
+  sleepDeadline = Date.now() + mins * 60 * 1000;
+  paintSleepButton();
+  sleepPaintTimer = window.setInterval(paintSleepButton, 30000);
   sleepTimer = window.setTimeout(() => {
     sleepTimer = null;
+    if (sleepPaintTimer) { clearInterval(sleepPaintTimer); sleepPaintTimer = null; }
+    sleepDeadline = 0;
     sleepStepIdx = 0;
     paintSleepButton();
     if (isPlaying) togglePlayPause();
@@ -1425,6 +1693,45 @@ playlistManager.setupSaveQueueButton(btnSaveQueue, queueSaveName, () => queueMan
  * Parçayı sıranın hemen sonrasına ekle (Spotify "sıraya ekle").
  * Ayni kayit ikinci kez eklenmez; karistirma sirasi korunur.
  */
+/** Şarkıyı doğrudan bir yerel listeye ekle (Spotify "Add to playlist"). */
+async function openPlaylistPicker(track: Track, anchor: HTMLElement): Promise<void> {
+  document.getElementById('playlistPicker')?.remove();
+  const lists = (await window.api?.getPlaylists?.()) || [];
+  const pop = document.createElement('div');
+  pop.id = 'playlistPicker';
+  pop.className = 'playlist-picker';
+  const items = lists.length
+    ? lists.map((pl: any) => `<button class="playlist-picker-item" data-id="${esc(pl.id)}">${esc(pl.name)} <span>${(pl.tracks || []).length}</span></button>`).join('')
+    : '<div class="playlist-picker-empty">Henüz listen yok</div>';
+  pop.innerHTML = `<div class="playlist-picker-title">Listeye ekle</div>${items}<button class="playlist-picker-new" id="plPickerNew">＋ Yeni liste oluştur</button>`;
+
+  const r = anchor.getBoundingClientRect();
+  pop.style.left = `${Math.max(8, Math.min(window.innerWidth - 250, r.left - 180))}px`;
+  pop.style.top = `${Math.max(8, Math.min(window.innerHeight - 260, r.bottom + 8))}px`;
+  document.body.appendChild(pop);
+
+  const close = () => { pop.remove(); document.removeEventListener('click', onOutside); document.removeEventListener('keydown', onKey); };
+  const onOutside = (e: MouseEvent) => { if (!pop.contains(e.target as Node)) close(); };
+  const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+  setTimeout(() => {
+    document.addEventListener('click', onOutside);
+    document.addEventListener('keydown', onKey);
+  }, 0);
+
+  pop.querySelectorAll<HTMLButtonElement>('.playlist-picker-item').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const ok = await window.api?.playlistAdd?.(btn.dataset.id || '', track);
+      if (ok) showToast(`♫ Listeye eklendi`);
+      close();
+    });
+  });
+  document.getElementById('plPickerNew')?.addEventListener('click', async () => {
+    const pl = await window.api?.createPlaylist?.({ name: 'Yeni Liste', tracks: [track] });
+    if (pl) showToast('💾 Yeni liste oluşturuldu');
+    close();
+  });
+}
+
 function queueInsertNext(track: Track): void {
   if (!track || !track.id) return;
   leavePartyIfFollowing('sıraya ekledin');
@@ -1591,7 +1898,7 @@ window.addEventListener('keydown', (e: KeyboardEvent) => {
   // yazarken Space/L/N gibi tuslar vodoo'e gitmemeli.
   if (!document.hasFocus() || document.visibilityState === 'hidden') return;
   // Ayarlar acikken oynatma kisayollari calismaz
-  if (isSettingsOpen()) return;
+  if (isSettingsOpen() || isLocalFilesOpen()) return;
 
   const target = e.target as HTMLElement;
   const isInput = !!(
@@ -1611,16 +1918,12 @@ window.addEventListener('keydown', (e: KeyboardEvent) => {
   }
 
   const code = e.code;
-  const key = e.key.toLowerCase();
 
   if (code === 'Escape') {
     closeAllRightDrawers();
   }
 
-  if (code === 'Space') {
-    e.preventDefault();
-    togglePlayPause();
-  } else if (code === 'ArrowLeft') {
+  if (code === 'ArrowLeft') {
     e.preventDefault();
     if (e.shiftKey) playPrev();
     else if (currentDuration > 0) {
@@ -1645,14 +1948,13 @@ window.addEventListener('keydown', (e: KeyboardEvent) => {
     e.preventDefault();
     setVolume(parseFloat(volumeSlider.value) - 0.05);
     throttledVolumeToast();
-  } else if (code === 'KeyM' || key === 'm') {
-    btnMute.click();
-  } else if (code === 'KeyN' || key === 'n') {
-    playNext();
-  } else if (code === 'KeyP' || key === 'p') {
-    playPrev();
-  } else if (code === 'KeyL' || key === 'l') {
-    btnLike.click();
+  } else {
+    // Kullanici tarafindan yeniden atanabilir kisayollar
+    const action = actionForCode(code, shortcuts);
+    if (action) {
+      e.preventDefault();
+      runShortcut(action);
+    }
   }
 });
 
@@ -1674,6 +1976,90 @@ if ('mediaSession' in navigator) {
   }
 }
 
+// ---- Yerel Dosyalar (bagimsiz oynatici) ----
+function renderLocalTrackList(): void {
+  const host = document.getElementById('localTrackList');
+  if (!host) return;
+  host.innerHTML = '';
+  if (!localTracks.length) {
+    host.innerHTML = '<div style="color:var(--text-muted); padding:16px;">Henüz dosya seçilmedi.</div>';
+    return;
+  }
+  localTracks.forEach((t, i) => {
+    const row = document.createElement('div');
+    row.className = 'local-track' + (i === localIndex ? ' current' : '');
+    const name = document.createElement('span');
+    name.className = 'local-track-name';
+    name.textContent = displayName(t);
+    const meta = document.createElement('span');
+    meta.className = 'local-track-meta';
+    meta.textContent = `${formatBytes(t.size)} • ${String(t.ext || '').toUpperCase()}`;
+    row.appendChild(name);
+    row.appendChild(meta);
+    row.addEventListener('click', () => localPlayIndex(i));
+    host.appendChild(row);
+  });
+}
+
+function updateLocalPlayButton(): void {
+  const btn = document.getElementById('localPlay');
+  if (btn) btn.textContent = localAudio && !localAudio.paused ? '❚❚' : '▶';
+}
+
+function localPlayIndex(i: number): void {
+  if (!localAudio || !localTracks.length) return;
+  localIndex = ((i % localTracks.length) + localTracks.length) % localTracks.length;
+  const t = localTracks[localIndex];
+  localAudio.src = t.dataUrl;
+  localAudio.play().then(updateLocalPlayButton).catch(() => showToast('⚠️ Dosya oynatılamadı'));
+  renderLocalTrackList();
+}
+
+function initLocalFiles(): void {
+  localAudio = new Audio();
+  const timeEl = document.getElementById('localTime');
+  const seek = document.getElementById('localSeek') as HTMLInputElement | null;
+  localAudio.addEventListener('timeupdate', () => {
+    if (timeEl) timeEl.textContent = `${formatTime(localAudio?.currentTime || 0)} / ${formatTime(localAudio?.duration || 0)}`;
+    if (seek && localAudio && Number.isFinite(localAudio.duration) && localAudio.duration > 0) {
+      seek.value = String(Math.round((localAudio.currentTime / localAudio.duration) * 1000));
+    }
+  });
+  localAudio.addEventListener('ended', () => { if (localTracks.length) localPlayIndex(localIndex + 1); });
+  localAudio.addEventListener('play', updateLocalPlayButton);
+  localAudio.addEventListener('pause', updateLocalPlayButton);
+
+  document.getElementById('btnLocalFiles')?.addEventListener('click', () => {
+    localFilesModal?.classList.add('open');
+  });
+  document.getElementById('btnCloseLocalFiles')?.addEventListener('click', () => {
+    closeLocalFiles();
+  });
+  document.getElementById('btnPickLocal')?.addEventListener('click', async () => {
+    const picked = await window.api?.pickLocalFiles?.();
+    if (!Array.isArray(picked) || !picked.length) return;
+    const fresh = dedupeLocalTracks(picked);
+    localTracks = localTracks.concat(fresh);
+    renderLocalTrackList();
+    showToast(`📁 ${fresh.length} dosya eklendi`);
+  });
+  document.getElementById('localPlay')?.addEventListener('click', () => {
+    if (!localAudio) return;
+    if (localAudio.paused) {
+      if (!localAudio.src && localTracks.length) localPlayIndex(0);
+      else localAudio.play().catch(() => {});
+    } else localAudio.pause();
+  });
+  document.getElementById('localPrev')?.addEventListener('click', () => localPlayIndex(Math.max(0, localIndex - 1)));
+  document.getElementById('localNext')?.addEventListener('click', () => localPlayIndex(localIndex + 1));
+  seek?.addEventListener('input', () => {
+    if (localAudio && Number.isFinite(localAudio.duration)) {
+      localAudio.currentTime = (Number(seek.value) / 1000) * localAudio.duration;
+    }
+  });
+  renderLocalTrackList();
+}
+
 // App Initialization
 async function initApp() {
   const settings = await window.api?.getSettings();
@@ -1681,6 +2067,16 @@ async function initApp() {
     if (typeof settings.volume === 'number') {
       setVolume(settings.volume);
     }
+    autoplayEnabled = normalizeAutoplay(settings.autoplay);
+    const autoplayCheckbox = document.getElementById('settingAutoplay') as HTMLInputElement | null;
+    if (autoplayCheckbox) autoplayCheckbox.checked = autoplayEnabled;
+    if (typeof settings.playbackRate === 'number') {
+      applyPlaybackRate(settings.playbackRate, false);
+    }
+    if (settings.shortcuts) {
+      shortcuts = normalizeShortcuts(settings.shortcuts);
+    }
+    renderShortcutList();
     if (settings.repeat === 'all' || settings.repeat === 'one' || settings.repeat === 'off') {
       repeatMode = settings.repeat;
     }
@@ -1690,6 +2086,10 @@ async function initApp() {
       isShuffled = true;
     }
     queueManager.setShuffled(isShuffled);
+    const shuffleMode = settings.shuffleMode === 'smart' ? 'smart' : 'classic';
+    queueManager.setShuffleMode(shuffleMode);
+    const shuffleModeSelect = document.getElementById('settingShuffleMode') as HTMLSelectElement | null;
+    if (shuffleModeSelect) shuffleModeSelect.value = shuffleMode;
     btnShuffle.classList.toggle('active', isShuffled);
     applyRepeatUI();
     if (typeof settings.discordRpcEnabled === 'boolean') {
@@ -1710,6 +2110,37 @@ async function initApp() {
     }
   }
 
+  // Son oturumun sirasini geri yukle (OTOMATIK OYNATMA YOK - Spotify davranisi)
+  try {
+    const saved = await window.api?.getQueueState?.();
+    if (saved && Array.isArray(saved.queue) && saved.queue.length) {
+      const tracks: Track[] = saved.queue
+        .filter((t: Track) => t && t.id)
+        .map((t: Track) => ({
+          id: String(t.id),
+          title: t.title || 'Vodoo Music',
+          artist: t.artist || 'Vodoo Audio',
+          album: t.album || '',
+          thumbnail: t.thumbnail || `https://i.ytimg.com/vi/${t.id}/hqdefault.jpg`,
+          duration: Math.max(0, Number(t.duration) || 0),
+          source: t.source === 'radio' ? 'radio' : 'pick'
+        }));
+      if (tracks.length) {
+        const idx = Math.max(0, Math.min(Number(saved.currentIndex) || 0, tracks.length - 1));
+        queueManager.setQueueContext(tracks, tracks[idx]);
+        currentTrack = queueManager.getCurrentTrack();
+        if (currentTrack) {
+          applyCurrentTrackUI(currentTrack);
+          currentDuration = currentTrack.duration || 0;
+          durationLabel.textContent = formatTime(currentDuration);
+          renderQueueList();
+        }
+      }
+    }
+  } catch (e) {
+    console.warn('[Queue] restore failed:', e);
+  }
+
   await libraryManager.initLikedTracks();
   await libraryManager.initFollowedArtists();
 
@@ -1717,4 +2148,5 @@ async function initApp() {
 }
 
 initParty();
+initLocalFiles();
 initApp();

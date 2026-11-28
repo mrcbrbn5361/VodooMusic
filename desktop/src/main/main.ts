@@ -1,5 +1,6 @@
 import { app, BrowserWindow, ipcMain, shell, screen, clipboard, dialog } from 'electron';
 import * as path from 'path';
+import * as fs from 'fs';
 import { autoUpdater } from 'electron-updater';
 import { BotServer } from './api/bot-server.js';
 import { DiscordRpcManager } from './api/discord-rpc.js';
@@ -84,6 +85,7 @@ audioEngine.setCleanSourceResolver(
 let currentTrack: Track | null = null;
 // Birlikte Dinle: renderer'in bildirdigi kuyruk + motorun gordugu gercek durum
 let partyQueue: { id: string; title: string; artist: string; duration: number }[] = [];
+let lastPartySyncQueueSig = '';
 let partyLocal = { trackId: '', position: 0, playing: false };
 // Kullanicinin ACIK oynatma niyeti: son eylemi duraklatma ise true olur. Motor
 // veya bir gecis bir an "caliyor" gorsterse bile Discord/bot/parti 'playing'e
@@ -468,7 +470,7 @@ app.whenReady().then(async () => {
         progress
       });
 
-      discordRpc.update(currentTrack, status, playback.currentTime);
+      discordRpc.update(currentTrack, status, playback.currentTime, party.getRole() === 'host');
     } else {
       botServer.updatePlaybackState({});
       // Reklam katmaninda bile gercek duraklama Discord'a yansisin: takili
@@ -476,7 +478,7 @@ app.whenReady().then(async () => {
       // etse bile bot/RPC o duragi gormuyordu. Kullanicinin acik duraklatma
       // niyeti de burada respect edilir (reklam sinyali takili kalsa bile).
       if (playback.paused || userPausedIntent) {
-        discordRpc.update(currentTrack, currentTrack ? 'paused' : 'stopped', playback.currentTime);
+        discordRpc.update(currentTrack, currentTrack ? 'paused' : 'stopped', playback.currentTime, party.getRole() === 'host');
       }
     }
   });
@@ -498,6 +500,13 @@ app.whenReady().then(async () => {
       queue: partyQueue
     }),
     onFollow: (state) => {
+      // Host kuyrugu degistiyse katilimciya da gonder (Spotify "Listen Along" sirasi).
+      // Oda kodu imzaya dahil: baska odaya geciste eski kuyruk yapismasin.
+      const queueSig = `${state.room || ''}|${(state.queue || []).map((t) => t.id).join(',')}`;
+      if (queueSig !== lastPartySyncQueueSig && mainWindow && !mainWindow.isDestroyed()) {
+        lastPartySyncQueueSig = queueSig;
+        mainWindow.webContents.send('party:sync', { type: 'queue', queue: state.queue || [] });
+      }
       if (!state.track) return;
       const action = party.needsCorrection(state, partyLocal.trackId, partyLocal.position, partyLocal.playing);
       if (action && mainWindow && !mainWindow.isDestroyed()) {
@@ -770,6 +779,10 @@ ipcMain.handle('player:setVolume', async (_event, val: number) => {
   await audioEngine.setVolume(val);
   return true;
 });
+ipcMain.handle('player:setPlaybackRate', async (_event, rate: number) => {
+  await audioEngine.setPlaybackRate(rate);
+  return true;
+});
 
 // Store IPC
 ipcMain.handle('store:getSettings', () => store.getSettings());
@@ -792,16 +805,58 @@ ipcMain.handle('store:updateSettings', (_event, partial: Partial<AppSettings>) =
 ipcMain.handle('store:getLikedTracks', () => store.getLikedTracks());
 ipcMain.handle('store:toggleLike', (_event, track: Track) => store.toggleLikeTrack(track));
 ipcMain.handle('store:getHistory', () => store.getHistory());
+ipcMain.handle('store:saveQueue', (_event, payload: { queue: Track[]; currentIndex: number }) =>
+  store.saveQueue(payload?.queue || [], Number(payload?.currentIndex) || 0));
+ipcMain.handle('store:getQueueState', () => store.getQueueState());
+
+// Yerel muzik dosyalari: dosya yolu renderer'a GECMEZ; sadece data URL tasinir.
+ipcMain.handle('local:pickFiles', async () => {
+  if (!mainWindow || mainWindow.isDestroyed()) return [];
+  const res = await dialog.showOpenDialog(mainWindow, {
+    title: 'Yerel müzik dosyalarını seç',
+    filters: [{ name: 'Ses dosyaları', extensions: ['mp3', 'm4a', 'aac', 'ogg', 'opus', 'wav', 'flac', 'webm'] }],
+    properties: ['openFile', 'multiSelections']
+  });
+  if (res.canceled) return [];
+  const mime: Record<string, string> = {
+    mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', ogg: 'audio/ogg',
+    opus: 'audio/ogg', wav: 'audio/wav', flac: 'audio/flac', webm: 'audio/webm'
+  };
+  const out: Array<{ name: string; ext: string; dataUrl: string; size: number }> = [];
+  for (const file of res.filePaths.slice(0, 20)) {
+    try {
+      const stat = fs.statSync(file);
+      if (!stat.isFile() || stat.size > 25 * 1024 * 1024) continue;
+      const ext = path.extname(file).slice(1).toLowerCase();
+      const type = mime[ext] || 'audio/mpeg';
+      const data = fs.readFileSync(file).toString('base64');
+      out.push({
+        name: path.basename(file, path.extname(file)),
+        ext,
+        dataUrl: `data:${type};base64,${data}`,
+        size: stat.size
+      });
+    } catch (e) {
+      console.warn('[LocalFiles] skipped:', file, e);
+    }
+  }
+  return out;
+});
 
 // Kullanici calisma listeleri (yerel Spotify tarzi listeler)
 ipcMain.handle('store:getPlaylists', () => store.getPlaylists());
 ipcMain.handle('store:createPlaylist', (_event, payload: { name: string; tracks: Track[] }) =>
   store.createPlaylist(payload?.name || 'Yeni Liste', payload?.tracks || []));
 ipcMain.handle('store:deletePlaylist', (_event, id: string) => store.deletePlaylist(id));
+ipcMain.handle('store:duplicatePlaylist', (_event, id: string) => store.duplicatePlaylist(id));
+ipcMain.handle('store:renamePlaylist', (_event, payload: { id: string; name: string }) =>
+  store.renamePlaylist(payload?.id || '', payload?.name || ''));
 ipcMain.handle('store:playlistAdd', (_event, payload: { id: string; track: Track }) =>
   store.playlistAdd(payload?.id || '', payload?.track));
 ipcMain.handle('store:playlistRemove', (_event, payload: { id: string; trackId: string }) =>
   store.playlistRemoveTrack(payload?.id || '', payload?.trackId || ''));
+ipcMain.handle('store:playlistMove', (_event, payload: { id: string; from: number; to: number }) =>
+  store.playlistMove(payload?.id || '', Number(payload?.from), Number(payload?.to)));
 ipcMain.handle('store:addToHistory', (_event, track: Track) => store.addToHistory(track));
 ipcMain.handle('store:getFollowedArtists', () => store.getFollowedArtists());
 ipcMain.handle('store:followArtist', (_event, artist: FollowedArtist) => store.followArtist(artist));

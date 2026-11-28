@@ -29,6 +29,8 @@ export class AudioEngine {
   private win: BrowserWindow | null = null;
   private currentVideoId: string = '';
   private volume: number = 0.8;
+  /** Kullanici secimi oynatma hizi; reklam 16x hizi bundan bagimsizdir. */
+  private playbackRate: number = 1;
   private pollTimer: NodeJS.Timeout | null = null;
   private updateCallback?: (state: PlaybackState) => void;
   private isDestroyed: boolean = false;
@@ -435,7 +437,7 @@ export class AudioEngine {
           if (v0) { v0.playbackRate = 1; v0.muted = true; v0.pause(); }` : `
           if (mp && typeof mp.playVideo === 'function') mp.playVideo();
           const v = document.querySelector('video');
-          if (v) { v.playbackRate = 1; v.muted = false; v.play().catch(() => {}); }`}
+          if (v) { v.playbackRate = ${this.playbackRate}; v.muted = false; v.play().catch(() => {}); }`}
         } catch {}
       })()`, true).catch(() => {});
       await this.setVolume(this.volume);
@@ -720,7 +722,7 @@ export class AudioEngine {
                 const v = document.querySelector('video');
                 if (want) {
                   if (typeof mp.playVideo === 'function') mp.playVideo();
-                  if (v) { v.playbackRate = 1; v.muted = false; v.play().catch(() => {}); }
+                  if (v) { v.playbackRate = ${this.playbackRate}; v.muted = false; v.play().catch(() => {}); }
                 } else {
                   if (typeof mp.pauseVideo === 'function') mp.pauseVideo();
                   if (v) { try { v.muted = true; v.pause(); } catch {} }
@@ -808,7 +810,7 @@ export class AudioEngine {
               if (mp && typeof mp.playVideo === 'function') {
                 if (!hold) {
                   mp.playVideo();
-                  if (v && v.paused) { v.playbackRate = 1; v.muted = false; v.play().catch(() => {}); }
+                  if (v && v.paused) { v.playbackRate = ${this.playbackRate}; v.muted = false; v.play().catch(() => {}); }
                 } else if (v) {
                   try { v.muted = true; v.pause(); } catch {}
                 }
@@ -816,7 +818,7 @@ export class AudioEngine {
               }
               if (v) {
                 if (!hold) {
-                  v.playbackRate = 1;
+                  v.playbackRate = ${this.playbackRate};
                   v.muted = false;
                   v.play().catch(() => {});
                 } else {
@@ -945,13 +947,30 @@ export class AudioEngine {
       await this.win.webContents.executeJavaScript(`(() => {
         try {
           const fa = document.getElementById('__vodoo_fast');
-          if (fa) { try { fa.volume = ${this.volume}; } catch {} }
+          if (fa) { try { fa.volume = ${this.volume}; fa.playbackRate = ${this.playbackRate}; } catch {} }
           const mp = document.getElementById('movie_player') || window.__hmp;
           if (mp && typeof mp.setVolume === 'function') {
             mp.setVolume(${ytVolume});
           }
           const v = document.querySelector('video');
-          if (v) v.volume = ${this.volume};
+          if (v) { v.volume = ${this.volume}; v.playbackRate = ${this.playbackRate}; }
+        } catch {}
+      })()`, true);
+    } catch {}
+  }
+
+  /** Kullanici oynatma hizini degistir (rekamsiz icerik; reklam 16x daglimi bozulmaz). */
+  public async setPlaybackRate(rate: number): Promise<void> {
+    const allowed = [0.5, 0.75, 1, 1.25, 1.5, 2];
+    this.playbackRate = allowed.includes(rate) ? rate : 1;
+    if (!this.win || this.win.isDestroyed()) return;
+    try {
+      await this.win.webContents.executeJavaScript(`(() => {
+        try {
+          const fa = document.getElementById('__vodoo_fast');
+          if (fa) fa.playbackRate = ${this.playbackRate};
+          const v = document.querySelector('video');
+          if (v && !v.paused) v.playbackRate = ${this.playbackRate};
         } catch {}
       })()`, true);
     } catch {}
@@ -1076,7 +1095,7 @@ export class AudioEngine {
                       mp.loadVideoById(${snapTo});
                       if (typeof mp.playVideo === 'function') mp.playVideo();
                       const v = document.querySelector('video');
-                      if (v) { v.playbackRate = 1; v.muted = false; v.play().catch(() => {}); }
+                      if (v) { v.playbackRate = ${this.playbackRate}; v.muted = false; v.play().catch(() => {}); }
                     }
                   } catch {}
                 })()`, true).catch(() => {});
@@ -1126,7 +1145,7 @@ export class AudioEngine {
                   mp.loadVideoById(${vidRetry});
                   if (typeof mp.playVideo === 'function') mp.playVideo();
                   const v = document.querySelector('video');
-                  if (v) { v.playbackRate = 1; v.muted = false; v.play().catch(() => {}); }
+                  if (v) { v.playbackRate = ${this.playbackRate}; v.muted = false; v.play().catch(() => {}); }
                   return true;
                 }
               } catch (e) {}

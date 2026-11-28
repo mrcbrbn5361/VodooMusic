@@ -15,6 +15,7 @@ export interface CardActionHandlers {
   onPlayTrack: (track: Track, queueContext?: Track[]) => void;
   onTogglePlayPause: () => void;
   onQueueInsertNext: (track: Track) => void;
+  onAddToPlaylist?: (track: Track, anchor: HTMLElement) => void;
   getCurrentTrack: () => Track | null;
   onRenderCards?: (tracks: Track[], queueContext?: Track[]) => void;
   onLoadExplore?: () => void;
@@ -114,6 +115,7 @@ export function renderSongCardHtml(track: Track): string {
         ${badge}
         ${durBadge}
         <button class="card-queue-btn" data-qid="${esc(track.id)}" title="Sıraya ekle" aria-label="Sıraya ekle">＋</button>
+        <button class="card-playlist-btn" data-plid="${esc(track.id)}" title="Listeye ekle" aria-label="Listeye ekle">☰</button>
         <div class="card-play-overlay">
           <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
         </div>
@@ -168,11 +170,16 @@ export function wireSongCards(
     if (!id || !byId.has(id)) return;
     el.addEventListener('click', (e) => {
       // "+" düğmesi kart tıklamasını yutmasın: sıraya ekler
-      const qbtn = (e.target as HTMLElement).closest('.card-queue-btn');
+      const target = e.target as HTMLElement;
+      const qbtn = target.closest('.card-queue-btn');
+      const plbtn = target.closest('.card-playlist-btn');
       const track = byId.get(id);
-      if (qbtn) {
+      if (qbtn || plbtn) {
         e.stopPropagation();
-        if (track) handlers.onQueueInsertNext(track);
+        if (track) {
+          if (plbtn && handlers.onAddToPlaylist) handlers.onAddToPlaylist(track, plbtn as HTMLElement);
+          else if (qbtn) handlers.onQueueInsertNext(track);
+        }
         return;
       }
       if (!track) return;

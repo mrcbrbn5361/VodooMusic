@@ -22,6 +22,7 @@ const api = {
   resume: (currentTime?: number) => ipcRenderer.invoke('player:resume', currentTime),
   seek: (seconds: number) => ipcRenderer.invoke('player:seek', seconds),
   setVolume: (val: number) => ipcRenderer.invoke('player:setVolume', val),
+  setPlaybackRate: (rate: number) => ipcRenderer.invoke('player:setPlaybackRate', rate),
 
   // Events from Main AudioEngine
   onPlaybackUpdate: (callback: (playback: {
@@ -47,14 +48,24 @@ const api = {
   getLikedTracks: (): Promise<Track[]> => ipcRenderer.invoke('store:getLikedTracks'),
   toggleLike: (track: Track): Promise<boolean> => ipcRenderer.invoke('store:toggleLike', track),
   getHistory: (): Promise<Track[]> => ipcRenderer.invoke('store:getHistory'),
+  saveQueue: (queue: Track[], currentIndex: number): Promise<void> =>
+    ipcRenderer.invoke('store:saveQueue', { queue, currentIndex }),
+  getQueueState: (): Promise<{ queue: Track[]; currentIndex: number }> => ipcRenderer.invoke('store:getQueueState'),
+  pickLocalFiles: (): Promise<Array<{ name: string; ext: string; dataUrl: string; size: number }>> =>
+    ipcRenderer.invoke('local:pickFiles'),
   addToHistory: (track: Track): Promise<void> => ipcRenderer.invoke('store:addToHistory', track),
   getPlaylists: (): Promise<any[]> => ipcRenderer.invoke('store:getPlaylists'),
   createPlaylist: (payload: { name: string; tracks: Track[] }): Promise<any> =>
     ipcRenderer.invoke('store:createPlaylist', payload),
   deletePlaylist: (id: string): Promise<boolean> => ipcRenderer.invoke('store:deletePlaylist', id),
+  duplicatePlaylist: (id: string): Promise<any> => ipcRenderer.invoke('store:duplicatePlaylist', id),
+  renamePlaylist: (id: string, name: string): Promise<boolean> =>
+    ipcRenderer.invoke('store:renamePlaylist', { id, name }),
   playlistAdd: (id: string, track: Track): Promise<boolean> => ipcRenderer.invoke('store:playlistAdd', { id, track }),
   playlistRemove: (id: string, trackId: string): Promise<boolean> =>
     ipcRenderer.invoke('store:playlistRemove', { id, trackId }),
+  playlistMove: (id: string, from: number, to: number): Promise<boolean> =>
+    ipcRenderer.invoke('store:playlistMove', { id, from, to }),
   getFollowedArtists: (): Promise<FollowedArtist[]> => ipcRenderer.invoke('store:getFollowedArtists'),
   followArtist: (artist: FollowedArtist): Promise<boolean> => ipcRenderer.invoke('store:followArtist', artist),
   unfollowArtist: (artistId: string): Promise<boolean> => ipcRenderer.invoke('store:unfollowArtist', artistId),

@@ -27,6 +27,7 @@ export class PlaylistManager {
         <div class="card-thumb-wrap">
           <img src="${esc(item.thumbnail || './logo.png')}" data-thumb="${esc(item.thumbnail || '')}" class="card-thumb" alt="${esc(item.title)}" loading="lazy" onerror="vodooThumb(this)" />
           <div class="card-play-overlay"><span class="browse-icon">📀</span></div>
+          <button class="playlist-duplicate" title="Listeyi çoğalt" aria-label="Listeyi çoğalt">⧉</button>
           <button class="playlist-delete" title="Listeyi sil" aria-label="Listeyi sil">🗑</button>
         </div>
         <div class="card-title" title="${esc(item.title)}">${esc(item.title)}</div>
@@ -69,10 +70,15 @@ export class PlaylistManager {
     document.querySelectorAll('.local-playlist-card').forEach((el) => {
       el.addEventListener('click', (e) => {
         const id = (el.getAttribute('data-browse') || '').replace(/^local:/, '');
-        const isDelete = (e.target as HTMLElement).closest('.playlist-delete');
-        if (isDelete && id) {
+        const target = e.target as HTMLElement;
+        if (target.closest('.playlist-delete') && id) {
           e.stopPropagation();
           this.deleteLocalPlaylist(id, ctx);
+          return;
+        }
+        if (target.closest('.playlist-duplicate') && id) {
+          e.stopPropagation();
+          this.duplicateLocalPlaylist(id, ctx);
           return;
         }
         if (id) this.openLocalPlaylist(id, ctx);
@@ -97,13 +103,104 @@ export class PlaylistManager {
       return;
     }
     ctx.renderCards(fresh.tracks, fresh.tracks);
+
+    // Spotify paritesi: listedeki sarkiyi listedan cikar + surukleyerek siralama.
+    let dragFrom: number | null = null;
+    ctx.cardsGrid.querySelectorAll<HTMLElement>('.music-card[data-id]').forEach((card, idx) => {
+      const trackId = card.getAttribute('data-id') || '';
+      card.draggable = true;
+      card.addEventListener('dragstart', (e) => {
+        dragFrom = idx;
+        card.classList.add('dragging');
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', String(idx));
+        }
+      });
+      card.addEventListener('dragend', () => {
+        card.classList.remove('dragging');
+        ctx.cardsGrid.querySelectorAll('.drop-target').forEach((el) => el.classList.remove('drop-target'));
+        dragFrom = null;
+      });
+      card.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        card.classList.add('drop-target');
+      });
+      card.addEventListener('dragleave', () => card.classList.remove('drop-target'));
+      card.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        card.classList.remove('drop-target');
+        const from = dragFrom !== null ? dragFrom : Number(e.dataTransfer?.getData('text/plain') ?? idx);
+        dragFrom = null;
+        if (!Number.isFinite(from) || from === idx) return;
+        const ok = await (window as any).api?.playlistMove?.(fresh.id, from, idx);
+        if (ok) {
+          ctx.showToast('Liste sırası güncellendi');
+          this.openLocalPlaylist(fresh.id, ctx);
+        }
+      });
+      const btn = document.createElement('button');
+      btn.className = 'playlist-track-remove';
+      btn.type = 'button';
+      btn.title = 'Listeden çıkar';
+      btn.setAttribute('aria-label', 'Listeden çıkar');
+      btn.textContent = '×';
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        if (!trackId) return;
+        const ok = await (window as any).api?.playlistRemove?.(fresh.id, trackId);
+        if (ok) {
+          ctx.showToast('Şarkı listeden çıkarıldı');
+          this.openLocalPlaylist(fresh.id, ctx);
+        }
+      });
+      card.appendChild(btn);
+    });
+
     const wrap = document.createElement('div');
     wrap.className = 'browse-back-wrap';
-    wrap.innerHTML = '<button id="btnBrowseBack" class="ctrl-btn">← Listelerim</button>';
+    wrap.innerHTML =
+      '<button id="btnBrowseBack" class="ctrl-btn">← Listelerim</button>' +
+      '<button id="btnPlaylistRename" class="ctrl-btn">✎ Yeniden adlandır</button>';
     ctx.cardsGrid.appendChild(wrap);
     document.getElementById('btnBrowseBack')?.addEventListener('click', () => {
       ctx.incrementBrowseGen();
       this.loadPlaylists(ctx);
+    });
+    document.getElementById('btnPlaylistRename')?.addEventListener('click', (e) => {
+      const btn = e.currentTarget as HTMLButtonElement;
+      const input = document.createElement('input');
+      input.className = 'playlist-rename-input';
+      input.type = 'text';
+      input.maxLength = 60;
+      input.value = fresh.name;
+      input.setAttribute('aria-label', 'Liste adı');
+      btn.replaceWith(input);
+      input.focus();
+      input.select();
+      let committed = false;
+      const commit = async () => {
+        if (committed) return;
+        committed = true;
+        const name = input.value.trim();
+        if (name && name !== fresh.name) {
+          const ok = await (window as any).api?.renamePlaylist?.(fresh.id, name);
+          if (ok) ctx.showToast('Liste adı güncellendi');
+        }
+        ctx.incrementBrowseGen();
+        this.openLocalPlaylist(fresh.id, ctx);
+      };
+      input.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') { ev.preventDefault(); commit(); }
+        else if (ev.key === 'Escape') {
+          ev.preventDefault();
+          committed = true;
+          ctx.incrementBrowseGen();
+          this.openLocalPlaylist(fresh.id, ctx);
+        }
+      });
+      input.addEventListener('blur', () => { commit(); }, { once: true });
     });
   }
 
@@ -118,6 +215,15 @@ export class PlaylistManager {
       return true;
     }
     return false;
+  }
+
+  /** Yerel çalma listesini çoğalt (Spotify "Duplicate playlist"). */
+  public async duplicateLocalPlaylist(id: string, ctx: PlaylistContext): Promise<void> {
+    const pl = await (window as any).api?.duplicatePlaylist?.(id);
+    if (pl) {
+      ctx.showToast(`⧉ "${pl.name}" oluşturuldu`);
+      this.loadPlaylists(ctx);
+    }
   }
 
   /**
