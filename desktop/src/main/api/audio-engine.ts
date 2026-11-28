@@ -200,6 +200,20 @@ export class AudioEngine {
     return this.adblockEnabled;
   }
 
+  /** Tani: Electron seviyesindeki cikti sessizligi (DOM video.muted'den bagimsiz). */
+  public isOutputMuted(): boolean | null {
+    try {
+      const wc = this.win?.webContents as any;
+      return typeof wc?.isAudioMuted === 'function' ? wc.isAudioMuted() : null;
+    } catch {
+      return null;
+    }
+  }
+
+  public getEngineMutedFlag(): boolean {
+    return this.engineMuted;
+  }
+
   /** Hizli elementi durdur ve kaldir (yeni parca / handoff / hata durumlari). */
   private async stopFastElement(): Promise<void> {
     this.fastAudio = false;
@@ -646,6 +660,7 @@ export class AudioEngine {
           if (this.isDestroyed) return;
           win.webContents.executeJavaScript('window.__vodoo_should_play = false;', true).catch(() => {});
           win.webContents.setAudioMuted(true);
+          this.engineMuted = true;
         });
         win.loadURL('https://music.youtube.com/').catch(() => {});
       }
@@ -695,11 +710,14 @@ export class AudioEngine {
     this.adStreak = 0;
     this.adStreakKey = '';
     this.adSeeks = 0;
-    if (this.engineMuted) {
-      this.engineMuted = false;
-      try { this.win?.webContents.setAudioMuted(false); } catch {}
-    }
     const win = this.ensureWindow();
+    // Prewarm webContents'i BAYRAKSIZ susturuyordu (setAudioMuted(true) ama
+    // engineMuted=false), bu yuzden play() sesi geri acmiyordu: DOM'da video
+    // oynuyor gorunse de cikis sessiz kaliyordu. Calma niyeti varsa her durumda
+    // Electron seviyesinde unmute et.
+    this.engineMuted = false;
+    try { win.webContents.setAudioMuted(false); } catch {}
+    console.log('[AudioEngine] webContents unmuted for playback (engineMuted=false)');
 
     try {
       let instantSwitched = false;

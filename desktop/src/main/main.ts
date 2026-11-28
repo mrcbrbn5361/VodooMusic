@@ -808,6 +808,10 @@ ipcMain.handle('store:getHistory', () => store.getHistory());
 ipcMain.handle('store:saveQueue', (_event, payload: { queue: Track[]; currentIndex: number }) =>
   store.saveQueue(payload?.queue || [], Number(payload?.currentIndex) || 0));
 ipcMain.handle('store:getQueueState', () => store.getQueueState());
+ipcMain.handle('debug:audioState', () => ({
+  engineMuted: audioEngine.getEngineMutedFlag(),
+  outputMuted: audioEngine.isOutputMuted()
+}));
 
 // Yerel muzik dosyalari: dosya yolu renderer'a GECMEZ; sadece data URL tasinir.
 ipcMain.handle('local:pickFiles', async () => {

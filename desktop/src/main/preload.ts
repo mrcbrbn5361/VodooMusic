@@ -51,6 +51,8 @@ const api = {
   saveQueue: (queue: Track[], currentIndex: number): Promise<void> =>
     ipcRenderer.invoke('store:saveQueue', { queue, currentIndex }),
   getQueueState: (): Promise<{ queue: Track[]; currentIndex: number }> => ipcRenderer.invoke('store:getQueueState'),
+  getDebugAudioState: (): Promise<{ engineMuted: boolean; outputMuted: boolean | null }> =>
+    ipcRenderer.invoke('debug:audioState'),
   pickLocalFiles: (): Promise<Array<{ name: string; ext: string; dataUrl: string; size: number }>> =>
     ipcRenderer.invoke('local:pickFiles'),
   addToHistory: (track: Track): Promise<void> => ipcRenderer.invoke('store:addToHistory', track),
