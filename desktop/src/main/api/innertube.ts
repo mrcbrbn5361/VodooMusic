@@ -89,6 +89,8 @@ function postJson(
 export class InnerTubeService {
   /** videoId -> { at, isAdSupported } (kisa sureli onbellek) */
   private playerCache = new Map<string, { at: number; isAdSupported: boolean }>();
+  /** Ayni video icin ayni anda birden fazla player istegi gitmesin. */
+  private playerInflight = new Map<string, Promise<PlayerResult | null>>();
 
   /** O parca reklam destekli mi? (60 sn onbellek, aksi halde player'a sorar) */
   public async isAdSupported(videoId: string): Promise<boolean> {
@@ -688,7 +690,53 @@ export class InnerTubeService {
   }
 
 
+  /** Ayni video icin uctaki istegi tekilleştirir (cift fetch gecikmesini önler). */
   public async getPlayer(videoId: string): Promise<PlayerResult | null> {
+    if (!videoId) return null;
+    const flying = this.playerInflight.get(videoId);
+    if (flying) return flying;
+    const task = this.fetchPlayer(videoId).finally(() => this.playerInflight.delete(videoId));
+    this.playerInflight.set(videoId, task);
+    return task;
+  }
+
+  private async fetchPlayerClient(
+    videoId: string,
+    c: { clientName: string; clientVersion: string; ua: string; extra: Record<string, unknown> }
+  ): Promise<{ j: any; stream: string }> {
+    const payload = {
+      context: {
+        client: {
+          hl: 'en', gl: 'US',
+          clientName: c.clientName,
+          clientVersion: c.clientVersion,
+          ...c.extra
+        }
+      },
+      videoId,
+      contentCheckOk: true,
+      racyCheckOk: true
+    };
+    const res = await postJson(
+      'https://www.youtube.com/youtubei/v1/player?prettyPrint=false',
+      {
+        'Content-Type': 'application/json',
+        'User-Agent': c.ua,
+        'Origin': 'https://www.youtube.com',
+        'Referer': 'https://www.youtube.com/'
+      },
+      JSON.stringify(payload),
+      6000
+    );
+    if (res.status < 200 || res.status >= 300) throw new Error('status ' + res.status);
+    const j: any = res.json || {};
+    const sd = j.streamingData || {};
+    const stream = pickBestAudioUrl([...(sd.adaptiveFormats || []), ...(sd.formats || [])]);
+    if (!stream) throw new Error('no audio stream');
+    return { j, stream };
+  }
+
+  private async fetchPlayer(videoId: string): Promise<PlayerResult | null> {
     try {
       // 2026-11: TVHTML5_SIMPLY_EMBEDDED_PLAYER artik tamamen kapali
       // ("YouTube is no longer supported in this application or device").
@@ -723,53 +771,23 @@ export class InnerTubeService {
         }
       ];
 
+      // Istemcileri PARALEL dene: ilk cevap veren kazanir. Sıralı denemede
+      // ilk istemci 8 sn takilinsa ses de 8 sn gecikiyordu ("ses geç geliyor").
+      const attempts = clients.map((c) =>
+        this.fetchPlayerClient(videoId, c).catch((e: any) => {
+          console.warn(`[InnerTube] ${c.clientName} ${c.clientVersion}: ${e?.message || e}`);
+          throw e;
+        })
+      );
       let data: any = null;
       let bestStream = '';
-      for (const c of clients) {
-        const payload = {
-          context: {
-            client: {
-              hl: 'en',
-              gl: 'US',
-              clientName: c.clientName,
-              clientVersion: c.clientVersion,
-              ...c.extra
-            }
-          },
-          videoId,
-          contentCheckOk: true,
-          racyCheckOk: true
-        };
-
-        let res: { status: number; json: any };
-        try {
-          res = await postJson(
-            'https://www.youtube.com/youtubei/v1/player?prettyPrint=false',
-            {
-              'Content-Type': 'application/json',
-              'User-Agent': c.ua,
-              'Origin': 'https://www.youtube.com',
-              'Referer': 'https://www.youtube.com/'
-            },
-            JSON.stringify(payload),
-            8000
-          );
-        } catch (e: any) {
-          console.warn(`[InnerTube] ${c.clientName} istegi basarisiz: ${e?.message || e}`);
-          continue;
-        }
-
-        if (res.status < 200 || res.status >= 300) continue;
-        const j: any = res.json || {};
-        const sd = j.streamingData || {};
-        const formats = [...(sd.adaptiveFormats || []), ...(sd.formats || [])];
-        const stream = pickBestAudioUrl(formats);
-        if (stream) {
-          data = j;
-          bestStream = stream;
-          break;
-        }
-        console.warn(`[InnerTube] ${c.clientName}: ses akisi yok (status=${j.playabilityStatus?.status || '?'})`);
+      try {
+        const winner = await Promise.any(attempts);
+        data = winner.j;
+        bestStream = winner.stream;
+      } catch {
+        console.warn('[InnerTube] getPlayer: hicbir istemci ses akisi dondurmedi (' + videoId + ')');
+        return null;
       }
 
       if (!data) {

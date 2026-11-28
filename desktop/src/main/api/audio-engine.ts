@@ -759,6 +759,12 @@ export class AudioEngine {
 
       if (gen !== this.playGen || win.isDestroyed()) return true;
 
+      // Navigasyon biter bitmez hizli-ses koprusunu KUR; reklam betigi,
+      // autoplay kapatma ve ses ayari arkada gelsin (siralı await sesi geciktirir).
+      if (gen === this.playGen) {
+        await this.attachFastElement(true).catch(() => false);
+      }
+
       // Kullanici yukleme sirasinda duraklattiysa NIYETI KORU. Once burada
       // kosulsuz 'true' yaziliyordu; pause bayragi eziliyor, sarki (ve Discord
       // presence) kendiliginden "caliyor"a donuyordu.
@@ -770,10 +776,6 @@ export class AudioEngine {
       win.webContents.executeJavaScript(DISABLE_AUTOPLAY_JS, true).catch(() => {});
       await this.setVolume(this.volume);
 
-      // Navigasyon tamamladi: bekleyen hizli-ses URL'si varsa elementi simdi kur
-      if (gen === this.playGen) {
-        await this.attachFastElement(true).catch(() => false);
-      }
 
       if (!wantPlay) {
         // Niyet: duraklatilmis. Oynaticiyi sustur + durdur, play dongusu kurma.
