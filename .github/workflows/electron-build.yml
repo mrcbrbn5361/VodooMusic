@@ -2,6 +2,7 @@ name: Build & Release (Windows + macOS)
 
 on:
   push:
+    branches: [ master ]
     tags: [ 'v*' ]
   workflow_dispatch: {}
 
