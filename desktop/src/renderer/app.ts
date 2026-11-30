@@ -88,6 +88,18 @@ const lyricsDrawer = document.getElementById('lyricsDrawer') as HTMLElement;
 const btnToggleLyrics = document.getElementById('btnToggleLyrics') as HTMLButtonElement;
 const btnCloseLyrics = document.getElementById('btnCloseLyrics') as HTMLButtonElement;
 
+// Kütüphane paneli + Now Playing görünümü (Spotify yerleşim paritesi)
+const libraryList = document.getElementById('libraryList') as HTMLElement;
+const libraryChips = document.querySelectorAll<HTMLButtonElement>('.library-chip');
+const nowPlayingDrawer = document.getElementById('nowPlayingDrawer') as HTMLElement;
+const npCover = document.getElementById('npCover') as HTMLImageElement;
+const npTitle = document.getElementById('npTitle') as HTMLElement;
+const npArtist = document.getElementById('npArtist') as HTMLElement;
+const npFill = document.getElementById('npFill') as HTMLElement;
+const npTime = document.getElementById('npTime') as HTMLElement;
+const npPlayIcon = document.getElementById('npPlayIcon')?.querySelector('path') as SVGPathElement | null;
+let libraryFilter: 'all' | 'playlists' | 'artists' = 'all';
+
 // Mini Player Elements (Spotify tarzi kompak gorunum)
 const miniPlayer = document.getElementById('miniPlayer') as HTMLElement;
 const miniThumb = document.getElementById('miniThumb') as HTMLImageElement;
@@ -140,6 +152,9 @@ function closeAllRightDrawers(): void {
   lyricsManager?.close();
   lyricsDrawer?.classList.remove('open');
   btnToggleLyrics?.classList.remove('active');
+
+  // 3. Şimdi Oynatılıyor görünümü (NPV) de aynı sağ panel grubunda
+  nowPlayingDrawer?.classList.remove('open');
 }
 
 // Lyrics Manager (LRCLIB Senkronize Şarkı Sözleri)
@@ -323,6 +338,8 @@ function setProgressWidth(pct: number): void {
   const safe = Math.max(0, Math.min(100, Number(pct) || 0));
   progressFill.style.width = `${safe}%`;
   if (miniProgressFill) miniProgressFill.style.width = `${safe}%`;
+  if (npFill) npFill.style.width = `${safe}%`;
+  if (npTime) npTime.textContent = `${formatTime(currentTime)} / ${formatTime(currentDuration)}`;
 }
 
 /** Mini oynatici icerigini ve oynat/duraklat ikonunu tazeler. */
@@ -344,6 +361,9 @@ function applyCurrentTrackUI(track: Track) {
   currentTrack = track;
   noteTaste(track);
   updateMiniPlayer();
+  if (npTitle) npTitle.textContent = track.title || 'Vodoo Music';
+  if (npArtist) npArtist.textContent = track.artist || 'Vodoo Audio';
+  if (npCover) applyThumb(npCover, track.thumbnail || '', track.id);
   playerTitle.textContent = track.title || 'Vodoo Music';
   playerArtist.textContent = track.artist || 'Vodoo Audio';
   applyThumb(playerThumb, track.thumbnail || '', track.id);
@@ -621,6 +641,7 @@ async function togglePlayPause() {
 
 function updatePlayPauseUI() {
   updateMiniPlayer();
+  if (npPlayIcon) npPlayIcon.setAttribute('d', isPlaying ? 'M6 19h4V5H6v14zm8-14v14h4V5h-4z' : 'M8 5v14l11-7z');
   if (isPlaying) {
     playIcon.style.display = 'none';
     pauseIcon.style.display = 'block';
@@ -1057,6 +1078,27 @@ document.getElementById('settingShuffleMode')?.addEventListener('change', (e) =>
 });
 
 // Mini Player kontrolleri
+// Şimdi Oynatılıyor görünümü (kapak butonu davranışı)
+document.getElementById('btnToggleNowPlaying')?.addEventListener('click', () => {
+  const open = !nowPlayingDrawer?.classList.contains('open');
+  closeAllRightDrawers();
+  if (open) nowPlayingDrawer?.classList.add('open');
+});
+document.getElementById('btnCloseNowPlaying')?.addEventListener('click', () => {
+  nowPlayingDrawer?.classList.remove('open');
+});
+document.getElementById('npPrev')?.addEventListener('click', () => playPrev());
+document.getElementById('npNext')?.addEventListener('click', () => playNext());
+document.getElementById('npPlay')?.addEventListener('click', () => togglePlayPause());
+document.getElementById('npOpenQueue')?.addEventListener('click', () => {
+  nowPlayingDrawer?.classList.remove('open');
+  btnToggleQueue?.click();
+});
+document.getElementById('npOpenLyrics')?.addEventListener('click', () => {
+  nowPlayingDrawer?.classList.remove('open');
+  btnToggleLyrics?.click();
+});
+
 btnToggleMini?.addEventListener('click', () => {
   miniPlayer.classList.toggle('visible');
   updateMiniPlayer();
@@ -1362,27 +1404,103 @@ async function loadArtists() {
   });
 }
 
+/** Merkez görünümü değiştir (nav, kütüphane satırları ve kısayollar aynı yolu kullanır). */
+function openView(view: string, sourceItem?: HTMLElement): void {
+  if (view === 'settings') {
+    settingsModal.classList.add('open');
+    return;
+  }
+  navItems.forEach(n => n.classList.remove('active'));
+  const item = sourceItem || Array.from(navItems).find((n) => n.getAttribute('data-view') === view);
+  item?.classList.add('active');
+
+  // Arama kutusu yalnizca Arama sekmesinde gorunur
+  contentArea.className = `content-area view-${view || 'explore'}`;
+
+  if (view === 'explore') loadExplore();
+  else if (view === 'liked') loadLiked();
+  else if (view === 'playlists') loadPlaylists();
+  else if (view === 'artists') loadArtists();
+  else if (view === 'history') loadHistory();
+  else if (view === 'search') searchInput.focus();
+}
+
 navItems.forEach(item => {
-  item.addEventListener('click', () => {
-    const view = item.getAttribute('data-view');
-    if (view === 'settings') {
-      settingsModal.classList.add('open');
-      return;
+  item.addEventListener('click', () => openView(item.getAttribute('data-view') || 'explore', item));
+});
+
+/** Spotify "Your Library" mantigi: kalici sidebar listesi + filtre + siralama. */
+async function renderLibraryPanel(): Promise<void> {
+  if (!libraryList) return;
+  const [playlists, liked, artists] = await Promise.all([
+    (window.api?.getPlaylists?.() || Promise.resolve([])).catch(() => [] as any[]),
+    (window.api?.getLikedTracks?.() || Promise.resolve([])).catch(() => [] as Track[]),
+    (window.api?.getFollowedArtists?.() || Promise.resolve([])).catch(() => [] as any[])
+  ]);
+  const sort = (document.getElementById('librarySort') as HTMLSelectElement | null)?.value || 'recent';
+  type Row = { name: string; sub: string; img: string; key: string; count: number; action: () => void };
+  const rows: Row[] = [];
+
+  if (libraryFilter === 'all' || libraryFilter === 'liked') {
+    rows.push({
+      name: 'Beğenilenler', sub: `${liked.length} şarkı`, img: './logo.png',
+      key: 'Beğenilenler', count: liked.length, action: () => openView('liked')
+    });
+  }
+  if (libraryFilter === 'all' || libraryFilter === 'playlists') {
+    for (const pl of playlists as any[]) {
+      rows.push({
+        name: pl.name || 'Listem', sub: `${(pl.tracks || []).length} şarkı`,
+        img: pl.tracks?.[0]?.thumbnail || './logo.png',
+        key: String(pl.name || ''), count: (pl.tracks || []).length,
+        action: () => { openView('playlists'); playlistManager.openLocalPlaylist(pl.id, playlistContext); }
+      });
     }
-    navItems.forEach(n => n.classList.remove('active'));
-    item.classList.add('active');
+  }
+  if (libraryFilter === 'all' || libraryFilter === 'artists') {
+    for (const a of artists as any[]) {
+      rows.push({
+        name: a.name || 'Sanatçı', sub: 'Sanatçı', img: a.thumbnail || './logo.png',
+        key: String(a.name || ''), count: 0,
+        action: () => openBrowseDetail(a.id, 'artist', searchContext)
+      });
+    }
+  }
 
-    // Arama kutusu yalnizca Arama sekmesinde gorunur
-    contentArea.className = `content-area view-${view || 'explore'}`;
+  if (sort === 'name') rows.sort((a, b) => a.key.localeCompare(b.key, 'tr'));
+  else if (sort === 'count') rows.sort((a, b) => b.count - a.count);
 
-    if (view === 'explore') loadExplore();
-    else if (view === 'liked') loadLiked();
-    else if (view === 'playlists') loadPlaylists();
-    else if (view === 'artists') loadArtists();
-    else if (view === 'history') loadHistory();
-    else if (view === 'search') searchInput.focus();
+  libraryList.innerHTML = '';
+  if (!rows.length) {
+    libraryList.innerHTML = '<div class="library-empty">Bu bölümde henüz içerik yok.</div>';
+    return;
+  }
+  rows.forEach((r) => {
+    const el = document.createElement('div');
+    el.className = 'library-item';
+    el.setAttribute('role', 'button');
+    el.setAttribute('tabindex', '0');
+    el.innerHTML = `<img class="library-icon" src="${esc(r.img)}" alt="" onerror="this.src='./logo.png'" />
+      <div class="library-item-text">
+        <div class="library-item-name">${esc(r.name)}</div>
+        <div class="library-item-sub">${esc(r.sub)}</div>
+      </div>`;
+    el.addEventListener('click', r.action);
+    el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); r.action(); } });
+    libraryList.appendChild(el);
+  });
+}
+
+libraryChips.forEach((chip) => {
+  chip.addEventListener('click', () => {
+    libraryChips.forEach((c) => c.classList.remove('active'));
+    chip.classList.add('active');
+    libraryFilter = (chip.dataset.filter as 'all' | 'playlists' | 'liked' | 'artists') || 'all';
+    renderLibraryPanel().catch(() => {});
   });
 });
+document.getElementById('btnLibraryRefresh')?.addEventListener('click', () => renderLibraryPanel().catch(() => {}));
+document.getElementById('librarySort')?.addEventListener('change', () => renderLibraryPanel().catch(() => {}));
 
 // Search & Browse Integration
 setupSearchInput(searchContext);
@@ -1916,7 +2034,7 @@ window.addEventListener('keydown', (e: KeyboardEvent) => {
       target.tagName === 'INPUT' ||
       target.tagName === 'TEXTAREA' ||
       target.isContentEditable ||
-      target.closest('input, textarea')
+      (target instanceof Element && target.closest('input, textarea'))
     )
   );
 
@@ -2169,6 +2287,7 @@ async function initApp() {
 
   await libraryManager.initLikedTracks();
   await libraryManager.initFollowedArtists();
+  await renderLibraryPanel().catch(() => {});
 
   loadExplore();
 }

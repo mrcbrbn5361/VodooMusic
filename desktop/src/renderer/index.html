@@ -71,6 +71,28 @@
           </div>
         </nav>
 
+        <!-- Kalici Kütüphane paneli (Spotify "Your Library" mantigi) -->
+        <div class="library-panel">
+          <div class="library-head">
+            <span>KÜTÜPHANE</span>
+            <button class="library-refresh" id="btnLibraryRefresh" title="Yenile" aria-label="Kütüphaneyi yenile">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+            </button>
+          </div>
+          <div class="library-chips" role="presentation" aria-label="Kütüphane filtreleri">
+            <button class="library-chip active" data-filter="all">Tümü</button>
+            <button class="library-chip" data-filter="playlists">Listeler</button>
+            <button class="library-chip" data-filter="liked">Beğenilenler</button>
+            <button class="library-chip" data-filter="artists">Sanatçılar</button>
+          </div>
+          <select id="librarySort" class="library-sort" aria-label="Kütüphaneyi sırala" title="Sırala">
+            <option value="recent">Son eklenen</option>
+            <option value="name">Alfabetik</option>
+            <option value="count">Şarkı sayısı</option>
+          </select>
+          <div id="libraryList" class="library-list"></div>
+        </div>
+
         <!-- System Status Box -->
         <div class="system-status-box">
           <div class="status-badge">
@@ -223,6 +245,11 @@
           <svg width="20" height="20" viewBox="0 0 24 24"><path d="M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z" fill="currentColor"/></svg>
         </button>
 
+        <!-- Şimdi Oynatılıyor görünümü -->
+        <button class="ctrl-btn" id="btnToggleNowPlaying" title="Şimdi Oynatılıyor" aria-label="Şimdi oynatılıyor görünümü">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 2a7 7 0 1 1 0 14 7 7 0 0 1 0-14zm-1 3v5.4l4.2 2.5.8-1.3-3.5-2.1V8H11z"/></svg>
+        </button>
+
         <!-- Mini Oynatıcı (Spotify tarzi kompak gorunum) -->
         <button class="ctrl-btn" id="btnToggleMini" title="Mini Oynatıcı">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M19 11h-8v6h8v-6zm4 8V4.98C23 3.88 22.1 3 21 3H3c-1.1 0-2 .88-2 1.98V19c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2zm-2 .02H3V4.97h18v14.05z"/></svg>
@@ -252,6 +279,28 @@
     <button class="mini-btn" id="btnMiniNext" title="Sonraki" aria-label="Sonraki">⏭</button>
     <button class="mini-btn mini-close" id="btnMiniClose" title="Kapat" aria-label="Mini oynatıcıyı kapat">×</button>
   </div>
+
+  <!-- Şimdi Oynatılıyor (Spotify now-playing view) -->
+  <aside class="nowplaying-drawer" id="nowPlayingDrawer" aria-label="Şimdi oynatılıyor">
+    <div class="np-head">
+      <span>ŞİMDİ OYNATILIYOR</span>
+      <button id="btnCloseNowPlaying" aria-label="Kapat">&times;</button>
+    </div>
+    <img id="npCover" class="np-cover" src="./logo.png" alt="" />
+    <h3 id="npTitle">Vodoo Music</h3>
+    <p id="npArtist">Bir şarkı seçin</p>
+    <div class="np-progress"><div id="npFill"></div></div>
+    <div class="np-time" id="npTime">0:00 / 0:00</div>
+    <div class="np-controls">
+      <button class="ctrl-btn" id="npPrev" aria-label="Önceki"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg></button>
+      <button class="play-pause-btn" id="npPlay" aria-label="Oynat veya duraklat"><svg id="npPlayIcon" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
+      <button class="ctrl-btn" id="npNext" aria-label="Sonraki"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6h2v12h-2z"/></svg></button>
+    </div>
+    <div class="np-links">
+      <button id="npOpenQueue">Sıra</button>
+      <button id="npOpenLyrics">Sözler</button>
+    </div>
+  </aside>
 
   <!-- Yerel Dosyalar (bagimsiz oynatici) -->
   <div class="modal-overlay" id="localFilesModal">
