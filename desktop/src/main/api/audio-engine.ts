@@ -495,7 +495,7 @@ export class AudioEngine {
       // 3. YouTube/Google Ã§erez onayÄ±nÄ± otomatik aÅŸmak iÃ§in SOCS Ã§erezi ekle
       this.seedConsentCookies(ses);
 
-      console.log('[AudioEngine] Ã¢Å“â€¦ Session and Adblock initialized.');
+      console.log('[AudioEngine] Session and Adblock initialized.');
     } catch (e) {
       console.warn('[AudioEngine] Session setup error:', e);
     }
@@ -1038,7 +1038,7 @@ export class AudioEngine {
 
         if (stateVid && stateVid === this.currentVideoId) {
           if (!this.idConfirmed) {
-            console.log(`[AudioEngine] Ã¢Å“â€œ id confirmed: ${stateVid} after ${Date.now() - this.lastPlayAt}ms`);
+            console.log(`[AudioEngine] id confirmed: ${stateVid} after ${Date.now() - this.lastPlayAt}ms`);
           }
           this.idConfirmed = true;
           this.idCandidate = '';
@@ -1077,7 +1077,7 @@ export class AudioEngine {
               this.currentEnded = true;
               forceEnd = true;
             }
-            console.log(`[AudioEngine] Ã¢â€ Â© autonav silenced after end: ${stateVid} (raw cur=${cur.toFixed(2)} dur=${dur.toFixed(2)} pstate=${pstate} endPending=${this.endPending})`);
+            console.log(`[AudioEngine] autonav silenced after end: ${stateVid} (raw cur=${cur.toFixed(2)} dur=${dur.toFixed(2)} pstate=${pstate} endPending=${this.endPending})`);
             this.win?.webContents.executeJavaScript(`(() => {
               try {
                 const mp = document.getElementById('movie_player') || window.__hmp;
@@ -1101,7 +1101,7 @@ export class AudioEngine {
               this.idCandidate = '';
               this.idStreak = 0;
               if (!this.shouldPlay) {
-                console.log(`[AudioEngine] Ã¢â€ Â© autonav silenced (paused): ${stateVid}`);
+                console.log(`[AudioEngine] autonav silenced (paused): ${stateVid}`);
                 this.win?.webContents.executeJavaScript(`(() => {
                   try {
                     const mp = document.getElementById('movie_player') || window.__hmp;
@@ -1111,7 +1111,7 @@ export class AudioEngine {
                   } catch {}
                 })()`, true).catch(() => {});
               } else {
-                console.log(`[AudioEngine] Ã¢â€ Â© autonav rejected: ${stateVid} -> snap back to ${this.currentVideoId}`);
+                console.log(`[AudioEngine] autonav rejected: ${stateVid} -> snap back to ${this.currentVideoId}`);
                 const snapTo = JSON.stringify(this.currentVideoId);
                 this.win?.webContents.executeJavaScript(`(() => {
                   try {

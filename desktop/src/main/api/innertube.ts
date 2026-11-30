@@ -110,7 +110,7 @@ export class InnerTubeService {
    */
   public async findCleanSource(videoId: string, title: string, artist: string, duration = 0): Promise<string | null> {
     if (!videoId || !title) return null;
-    const clean = title.replace(/\s*[([][^)\]]*[)\]]\s*$/g, '').replace(/\s*[-â€“|]\s*(official|video|lyrics?|audio)\s*$/i, '').trim();
+    const clean = title.replace(/\s*[([][^)\]]*[)\]]\s*$/g, '').replace(/\s*[-–|]\s*(official|video|lyrics?|audio)\s*$/i, '').trim();
     const queries = [`${clean} ${artist || ''}`.trim()];
     if (artist) queries.push(`${artist} ${clean}`.trim());
 
@@ -228,7 +228,8 @@ export class InnerTubeService {
           hl,
           gl,
           clientName: 'WEB_REMIX',
-          clientVersion: '1.20250801.00.00'
+          // reverse-api-engineer canli yakalamasi (2026-11-30): site bu surumu kullaniyor
+          clientVersion: '1.20261124.13.00'
         }
       },
       ...body
@@ -272,7 +273,7 @@ export class InnerTubeService {
 
     const col0 = r.flexColumns?.[0]?.musicResponsiveListItemFlexColumnRenderer?.text;
     const col1 = r.flexColumns?.[1]?.musicResponsiveListItemFlexColumnRenderer?.text;
-    const title = this.getText(col0) || 'Ä°simsiz ParÃ§a';
+    const title = this.getText(col0) || 'İsimsiz Parça';
     let artist = this.getText(col1) || 'Vodoo Music';
 
     let duration = 0;
@@ -285,7 +286,7 @@ export class InnerTubeService {
         duration = this.parseDuration(parts[durIdx]);
         parts.splice(durIdx, 1);
       }
-      const nonMeta = parts.filter(p => !/^(video|Ã…Å¸arkÃ„Â±|song|track|episode|bÃƒÂ¶lÃƒÂ¼m|album|albÃƒÂ¼m)$/i.test(p) && !/\bgÃƒÂ¶rÃƒÂ¼ntÃƒÂ¼leme\b|\bviews\b/i.test(p));
+      const nonMeta = parts.filter(p => !/^(video|şarkı|song|track|episode|bölüm|album|albüm)$/i.test(p) && !/\bgörüntüleme\b|\bviews\b/i.test(p));
       if (nonMeta.length >= 1) {
         artist = nonMeta[0];
         if (nonMeta.length >= 2) album = nonMeta[1];
@@ -413,12 +414,46 @@ export class InnerTubeService {
           || section.musicMultiRowListItemRenderer?.musicCarouselShelfRenderer;
         if (carousel) this.parseCarousel(carousel, results);
       }
+
+      // ÇOKLU SAYFA: ilk yanitta yalnizca ~20-30 sarki geliyordu; devam
+      // tokenlariyla YouTube Music'in tum kutuphanesinden cekiyoruz.
+      let token = '';
+      for (const section of contents) {
+        const shelf = section.musicShelfRenderer;
+        if (!shelf) continue;
+        token = this.continuationToken(shelf);
+        if (token) break;
+      }
+      let pages = 0;
+      while (token && pages < 4) {
+        const cont: any = await this.request('search', { continuation: token }).catch(() => null);
+        if (!cont) break;
+        const cc = cont.continuationContents || {};
+        const block = cc.musicShelfContinuation || cc.musicShelfRendererContinuation || {};
+        for (const item of (Array.isArray(block.contents) ? block.contents : [])) {
+          const song = this.parseSongItem(item);
+          if (song && !song.isVideo) results.songs.push(song);
+        }
+        token = this.continuationToken(block);
+        pages += 1;
+      }
+      if (pages) console.log(`[InnerTube] search: ${pages} ek sayfa, toplam ${results.songs.length} sarki`);
     } catch (err) {
       console.warn('[InnerTube] Search error:', err);
     }
 
     this.refineResults(results, query, relevance);
     return results;
+  }
+
+  /** Ortak continuation token cikarici (search/browse/next yanitlari). */
+  private continuationToken(node: any): string {
+    return String(
+      node?.continuations?.[0]?.nextContinuationData?.continuation
+      || node?.continuationEndpoint?.continuationCommand?.token
+      || node?.continuationCommand?.token
+      || ''
+    );
   }
 
   /**
@@ -443,11 +478,11 @@ export class InnerTubeService {
     if (/^UC[\w-]{20,}$/.test(browseId)) type = 'artist';
     else if (/^(MPRE|MPRA|MPSPPL)/.test(browseId)) type = 'album';
     // Alt baslik daha guvenilir: "Album", "Single", "EP", "Playlist", "Artist"
-    if (/playlist|Ã§almak listesi|oynatma listesi/i.test(subtype)) type = 'playlist';
+    if (/playlist|çalmak listesi|oynatma listesi/i.test(subtype)) type = 'playlist';
     else if (/album|single|\bep\b/i.test(subtype)) type = 'album';
     else if (/artist|sanat/i.test(subtype)) type = 'artist';
 
-    const cnt = subtitle.match(/(\d[\d.,]*)\s*(songs?|ÅŸarkÄ±|parÃ§a)/i);
+    const cnt = subtitle.match(/(\d[\d.,]*)\s*(songs?|şarkı|parça)/i);
     const songCount = cnt ? parseInt(cnt[1].replace(/[.,]/g, ''), 10) : undefined;
     const thumbs = r.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails;
     const thumbnail = this.getThumbnail(thumbs) || './logo.png';
@@ -527,7 +562,7 @@ export class InnerTubeService {
       const subtitle = this.getText(m.subtitle);
       const thumbs = m.thumbnailRenderer?.musicThumbnailRenderer?.thumbnail?.thumbnails;
       const thumbnail = this.getThumbnail(thumbs);
-      const cnt = subtitle.match(/(\d[\d.,]*)\s*(ÅŸarkÄ±|songs|parÃ§a)/i);
+      const cnt = subtitle.match(/(\d[\d.,]*)\s*(şarkı|songs|parça)/i);
       const songCount = cnt ? parseInt(cnt[1].replace(/\./g, ''), 10) : undefined;
 
       let type: BrowseItem['type'] = 'playlist';
@@ -557,7 +592,7 @@ export class InnerTubeService {
     // etiketli oge arama sonucunda yer almaz. NOT: "ad" etiketi ASCII \b ile
     // aranmaz â€” JS'te "Ä±" \w sayilmadigindan "adim/adin" gibi Turkce
     // kelimelere de carpiyordu; Unicode sinirli lookaround kullanilir.
-    const JUNK = /\b(reklam|(?<![\p{L}\p{N}])ads?(?![\p{L}\p{N}])|sponsored|promoted|shorts?|live|canl[Ä±i]|podcast|b[Ã¶o]l[Ã¼u]m|episode|fragman|trailer|reaction|cover|remix|sped up|slowed)\b/iu;
+    const JUNK = /\b(reklam|(?<![\p{L}\p{N}])ads?(?![\p{L}\p{N}])|sponsored|promoted|shorts?|live|canl[ıi]|podcast|b[öo]l[üu]m|episode|fragman|trailer|reaction|cover|remix|sped up|slowed)\b/iu;
     const typeBad = (t: string) => /^(video|MUSIC_VIDEO_TYPE_)/i.test(t || '');
     const seenSongs = new Set<string>();
     const seenVideos = new Set<string>();
@@ -573,7 +608,13 @@ export class InnerTubeService {
       const rank = (list: Song[], minScore: number): Song[] => {
         const scored = list.map((t) => ({ t, s: this.relevanceScore(qTokens, qPhrase, t.title, t.artist) }));
         let kept = scored.filter((x) => x.s >= minScore);
-        if (!kept.length) kept = scored.filter((x) => x.s > 0);
+        // Genis/tek kelimeli sorgularda ("rock", "lofi") esik ustu sonuc az
+        // kalabiliyor; ilgili ama dusuk puanlilari, sonra da doldurma olarak
+        // geri kalanlari ekle (onceki davranis 1-2 sarkiyla sonuclaniyordu).
+        if (kept.length < 40) {
+          const rest = scored.filter((x) => x.s < minScore).sort((a, b) => b.s - a.s);
+          kept = kept.concat(rest.slice(0, 100 - kept.length));
+        }
         kept.sort((a, b) => b.s - a.s);
         return kept.map((x) => x.t);
       };
@@ -592,16 +633,18 @@ export class InnerTubeService {
     results.artists = dedupeBrowse(results.artists);
     results.albums = dedupeBrowse(results.albums);
     results.playlists = dedupeBrowse(results.playlists);
-    results.songs = results.songs.slice(0, 25);
-    results.videos = results.videos.slice(0, 12);
+    results.songs = results.songs.slice(0, 100);
+    results.videos = results.videos.slice(0, 24);
   }
 
   /** Turkce karakter katlama â€” yalnizca skorlama karsilastirmasi icin. */
   private foldAscii(s: string): string {
     return String(s || '')
+      .replace(/ç/g, 'c').replace(/ğ/g, 'g').replace(/ı/g, 'i')
+      .replace(/ö/g, 'o').replace(/ş/g, 's').replace(/ü/g, 'u')
+      .replace(/â/g, 'a').replace(/î/g, 'i').replace(/û/g, 'u')
       .replace(/Ã§/g, 'c').replace(/ÄŸ/g, 'g').replace(/Ä±/g, 'i')
-      .replace(/Ã¶/g, 'o').replace(/ÅŸ/g, 's').replace(/Ã¼/g, 'u')
-      .replace(/Ã¢/g, 'a').replace(/Ã®/g, 'i').replace(/Ã»/g, 'u');
+      .replace(/Ã¶/g, 'o').replace(/ÅŸ/g, 's').replace(/Ã¼/g, 'u');
   }
 
   /**
@@ -642,7 +685,7 @@ export class InnerTubeService {
    * Sanatci sayfasinda "singles" ve "albums" raflarinin sarkilari birlestirilir.
    */
   public async browse(browseId: string): Promise<BrowseDetail | null> {
-    if (!browseId || !/^(UC|MPRE|MPRA|VLPL|PL)[\w-]+$/.test(browseId)) return null;
+    if (!browseId || !/^(UC|MPRE|MPRA|VLPL|PL|MPSPPL|VLRDCL|RDAMVM|RD)[\w-]+$/.test(browseId)) return null;
     // YouTube bazen ayni browseId'yi bos donuyor (hl/gl A/B): once TR, gerekirse EN
     try {
       let data: any = await this.request('browse', { browseId });
@@ -821,7 +864,7 @@ export class InnerTubeService {
 
       return {
         id: videoId,
-        title: vd.title || 'Bilinmeyen ÅarkÄ±',
+        title: vd.title || 'Bilinmeyen Şarkı',
         artist: vd.author || 'Vodoo Music',
         thumbnail: thumbnail || './logo.png',
         duration: durationSec,
@@ -838,7 +881,7 @@ export class InnerTubeService {
   public async getExplore(): Promise<Song[]> {
     // Curated high quality trending music (relevance=false: keÅŸfet sorgusu
     // gercek bir arama degil, raf listesi; skor suzmesi listeyi bosaltir)
-    const res = await this.search('Trend TÃ¼rkÃ§e Pop MÃ¼zik', 'songs', false, false);
+    const res = await this.search('Trend Türkçe Pop Müzik', 'songs', false, false);
     if (res.songs.length >= 8) {
       return res.songs.slice(0, 24);
     }
@@ -899,7 +942,46 @@ export class InnerTubeService {
         // Radyo listesi de ayni tur filtresinden gecer: reklam/spam, video
         // etiketli ve suresiz oge kuyruga girmez.
         const songs = this.parseRelatedPanel(data, videoId).filter((s) => this.isListenable(s));
-        if (songs.length > 0) return songs;
+
+        // Canli yakalamada (reverse-api-engineer) radyo listesi 50 parçadan
+        // sonra nextRadioContinuationData ile devam ediyor. Kuyruk 50'de
+        // kesilmesin diye 2 sayfa daha cek.
+        const findRadioToken = (node: any): string => {
+          if (!node || typeof node !== 'object') return '';
+          if (node.nextRadioContinuationData?.continuation) return String(node.nextRadioContinuationData.continuation);
+          for (const k of Object.keys(node)) {
+            const t = findRadioToken(node[k]);
+            if (t) return t;
+          }
+          return '';
+        };
+        let radioToken = findRadioToken(data);
+        let extraPages = 0;
+        while (radioToken && extraPages < 2) {
+          const more: any = await this.request('next', { continuation: radioToken }).catch(() => null);
+          if (!more) break;
+          const block = more.continuationContents?.playlistPanelContinuation || {};
+          const seen = new Set(songs.map((s) => s.id));
+          for (const item of (Array.isArray(block.contents) ? block.contents : [])) {
+            const r = item?.playlistPanelVideoRenderer;
+            if (!r?.videoId || r.videoId === videoId || seen.has(r.videoId)) continue;
+            const durStr = this.getText(r.lengthText);
+            const duration = this.parseDuration(durStr);
+            const thumbs = r.thumbnail?.thumbnails;
+            songs.push({
+              id: r.videoId,
+              title: this.getText(r.title) || 'Vodoo Track',
+              artist: (this.getText(r.longBylineText) || this.getText(r.shortBylineText) || 'Vodoo Audio').split(/[\u2022\u00B7]/)[0].trim(),
+              thumbnail: this.getThumbnail(thumbs, r.videoId) || `https://i.ytimg.com/vi/${r.videoId}/hqdefault.jpg`,
+              duration,
+              durationFormatted: duration > 0 ? this.formatDuration(duration) : (durStr || '--:--')
+            });
+            seen.add(r.videoId);
+          }
+          radioToken = findRadioToken(more);
+          extraPages += 1;
+        }
+        if (songs.length > 0) return songs.filter((s) => this.isListenable(s));
       } catch (err) {
         console.warn('[InnerTube] getRelatedTracks error:', err);
       }
@@ -918,7 +1000,7 @@ export class InnerTubeService {
     if (!t || !t.id || !t.title) return false;
     if (t.isVideo) return false;
     if (/^(video|MUSIC_VIDEO_TYPE_)/i.test(String(t.type || ''))) return false;
-    const junk = /\b(reklam|ad\b|ads?\b|sponsored|promoted|shorts?|live|canlÄ±|podcast|bÃ¶lÃ¼m|episode|fragman|trailer|reaction|sped up|slowed)\b/i;
+    const junk = /\b(reklam|ad\b|ads?\b|sponsored|promoted|shorts?|live|canlı|podcast|bölüm|episode|fragman|trailer|reaction|sped up|slowed)\b/i;
     if (junk.test(`${t.title} ${t.artist || ''} ${t.album || ''}`)) return false;
     return true;
   }
