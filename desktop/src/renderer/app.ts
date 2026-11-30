@@ -23,6 +23,7 @@ import {
   normalizeShortcuts, actionForCode, codeLabel, type ShortcutAction
 } from './shortcuts';
 import { dedupeLocalTracks, displayName, formatBytes, type LocalTrack } from './localPlayer';
+import { icons } from './icons';
 import { shouldAutoAdvance, normalizeAutoplay } from './playbackPolicy';
 
 // Declare window.api type from preload
@@ -239,10 +240,26 @@ function applyThumb(img: HTMLImageElement, url: string, videoId?: string): void 
 };
 
 // Toast Helper
+/** Bildirim metnindeki önek etiketlerini SVG ikona cevirir (emoji kullanilmaz). */
+function toastHtml(message: string): string {
+  const rules: Array<[string, string]> = [
+    ['UYARI: ', icons.warning(14)], ['BILGI: ', icons.info(14)],
+    ['ONAY: ', icons.check(14)], ['MUSIK: ', icons.music(14)],
+    ['KUTUPHANE: ', icons.folder(14)], ['PARTI: ', icons.broadcast(14)],
+    ['DUZEN: ', icons.edit(14)], ['SAAT: ', icons.clock(14)],
+    ['EKLE: ', icons.plus(14)]
+  ];
+  let out = esc(message);
+  for (const [prefix, icon] of rules) {
+    if (out.startsWith(prefix)) return icon + '<span>' + out.slice(prefix.length) + '</span>';
+  }
+  return '<span>' + out + '</span>';
+}
+
 function showToast(message: string) {  if (!toastContainer) return;
   const toast = document.createElement('div');
   toast.className = 'toast';
-  toast.textContent = message;
+  toast.innerHTML = toastHtml(message);
   toastContainer.appendChild(toast);
   setTimeout(() => {
     toast.remove();
@@ -354,7 +371,7 @@ function updateMiniPlayer(): void {
     miniArtist.textContent = 'Bir şarkı seçilmedi';
     miniThumb.src = './logo.png';
   }
-  if (btnMiniPlay) btnMiniPlay.textContent = isPlaying ? '❚❚' : '▶';
+  if (btnMiniPlay) btnMiniPlay.innerHTML = isPlaying ? icons.pause(14) : icons.play(14);
 }
 
 function applyCurrentTrackUI(track: Track) {
@@ -593,7 +610,7 @@ async function startTrack(track: Track, opts?: { startPaused?: boolean }) {
 
     if (!ok) {
       clearPendingVideo();
-      showToast('⚠️ Şarkı akışı bağlanamadı, tekrar deneyin.');
+      showToast('UYARI: Şarkı akışı bağlanamadı, tekrar deneyin.');
       isPlaying = false;
       updatePlayPauseUI();
       return;
@@ -1115,7 +1132,7 @@ btnShuffle.addEventListener('click', () => {
   isShuffled = queueManager.toggleShuffle();
   btnShuffle.classList.toggle('active', isShuffled);
   window.api?.updateSettings?.({ shuffle: isShuffled });
-  showToast(isShuffled ? '🔀 Karışık çalma açık' : '➡️ Sıralı çalma açık');
+  showToast(isShuffled ? 'DUZEN: Karışık çalma açık' : 'DUZEN: Sıralı çalma açık');
 });
 
 function applyRepeatUI() {
@@ -1142,7 +1159,7 @@ btnRepeat.addEventListener('click', () => {
     showToast('🔂 Şarkıyı tekrarla');
   } else {
     repeatMode = 'off';
-    showToast('➡️ Tekrar kapalı');
+    showToast('DUZEN: Tekrar kapalı');
   }
   applyRepeatUI();
   window.api?.updateSettings?.({ repeat: repeatMode });
@@ -1224,7 +1241,7 @@ function renderQueueList() {
         <div class="queue-item-artist">${esc(track.artist)}</div>
       </div>
       <span class="queue-item-duration">${esc(track.durationFormatted || (track.duration ? formatTime(track.duration) : ''))}</span>
-      <button class="queue-item-remove" data-remove="${i}" title="Sıradan kaldır" aria-label="Sıradan kaldır">×</button>
+      <button class="queue-item-remove" data-remove="${i}" title="Sıradan kaldır" aria-label="Sıradan kaldır">${icons.close(13)}</button>
     `;
 
     item.draggable = true;
@@ -1306,7 +1323,7 @@ function renderCards(tracks: Track[], queueContext?: Track[]) {
       <div class="card-thumb-wrap">
         <img src="${esc(track.thumbnail || './logo.png')}" data-thumb="${esc(track.thumbnail || '')}" data-vid="${esc(track.id)}" class="card-thumb" alt="${esc(track.title)}" loading="lazy" onerror="vodooThumb(this)" />
         <button class="card-queue-btn" data-qid="${esc(track.id)}" title="Sıraya ekle">＋</button>
-        <button class="card-playlist-btn" data-plid="${esc(track.id)}" title="Listeye ekle">☰</button>
+        <button class="card-playlist-btn" data-plid="${esc(track.id)}" title="Listeye ekle"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h10v2H4z"/></svg></button>
         <div class="card-play-overlay">
           <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
         </div>
@@ -1549,7 +1566,7 @@ document.addEventListener('keydown', (e) => {
 }, true);
 settingDiscordRpc.addEventListener('change', () => {
   window.api?.updateSettings({ discordRpcEnabled: settingDiscordRpc.checked });
-  showToast(settingDiscordRpc.checked ? '🎮 Discord RPC Aktif' : '⚪ Discord RPC Devre Dışı');
+  showToast(settingDiscordRpc.checked ? '🎮 Discord RPC Aktif' : 'Discord RPC Devre Dışı');
   refreshRpcStatus();
 });
 
@@ -1561,7 +1578,7 @@ function paintRpcStatus(s: { connected: boolean; enabled: boolean } | null) {
     return;
   }
   if (!s.enabled) {
-    discordRpcStatus.textContent = '⚪ Kapalı';
+    discordRpcStatus.textContent = 'Kapalı';
     discordRpcStatus.style.color = 'var(--text-muted)';
     discordRpcStatus.title = 'Ayarlardan Discord RPC anahtarını aç';
   } else if (s.connected) {
@@ -1590,7 +1607,7 @@ window.api?.onUpdaterStatus?.((s) => {
   } else if (s.state === 'downloading' && typeof s.percent === 'number' && s.percent % 25 === 0) {
     showToast(`⬇️ Güncelleme indiriliyor: %${s.percent}`);
   } else if (s.state === 'ready') {
-    showToast(`✅ Güncelleme hazır (v${s.version}) — yeniden başlatınca kurulacak`);
+    showToast(`ONAY: Güncelleme hazır (v${s.version}) — yeniden başlatınca kurulacak`);
   } else if (s.state === 'error') {
     console.warn('[Updater]', s.message);
   }
@@ -1598,7 +1615,7 @@ window.api?.onUpdaterStatus?.((s) => {
 if (settingAdblock) {
   settingAdblock.addEventListener('change', () => {
     window.api?.updateSettings({ adblockEnabled: settingAdblock.checked });
-    showToast(settingAdblock.checked ? '🛡️ Reklam engelleyici açık' : '⚪ Reklam engelleyici kapalı');
+    showToast(settingAdblock.checked ? 'PARTI: Reklam engelleyici açık' : 'Reklam engelleyici kapalı');
   });
 }
 
@@ -1614,7 +1631,7 @@ if (btnSaveDiscordWebhook && settingDiscordWebhook) {
   btnSaveDiscordWebhook.addEventListener('click', async () => {
     const val = settingDiscordWebhook.value.trim();
     await window.api?.updateSettings({ discordWebhookUrl: val });
-    showToast(val ? '🚀 Discord Webhook kaydedildi!' : '⚪ Discord Webhook temizlendi');
+    showToast(val ? 'PARTI: Discord Webhook kaydedildi!' : 'Discord Webhook temizlendi');
   });
 }
 
@@ -1622,7 +1639,7 @@ if (btnSaveDisplayName && settingDisplayName) {
   btnSaveDisplayName.addEventListener('click', async () => {
     const val = settingDisplayName.value.trim().slice(0, 40);
     await window.api?.updateSettings({ discordDisplayName: val });
-    showToast(val ? `🎧 Birlikte dinlemede "${val}" olarak görüneceksin` : '⚪ Görünen ad temizlendi');
+    showToast(val ? `MUSIK: Birlikte dinlemede "${val}" olarak görüneceksin` : 'Görünen ad temizlendi');
   });
 }
 
@@ -1656,8 +1673,8 @@ function updatePartyBadge(): void {
   // Buton yalnizca 32x32px ikon olarak kızıl ışıltı kazanır; asla metin almaz veya genişlemez
   btnDiscordInvite?.classList.add('active');
   const who = partyRole === 'host'
-    ? (partyListeners > 0 ? `🛡️ Sen hosting • ${partyListeners} kişi dinliyor` : '🛡️ Birlikte dinleme başladı')
-    : `🎧 ${partyHostName || 'Sunucu'} dinletiyor${partyListeners ? ` • ${partyListeners} kişi` : ''}`;
+    ? (partyListeners > 0 ? `PARTI: Sen hosting • ${partyListeners} kişi dinliyor` : 'PARTI: Birlikte dinleme başladı')
+    : `MUSIK: ${partyHostName || 'Sunucu'} dinletiyor${partyListeners ? ` • ${partyListeners} kişi` : ''}`;
 
   if (btnDiscordInvite) {
     btnDiscordInvite.title = who;
@@ -1715,7 +1732,7 @@ function initParty(): void {
       } else {
         playTrack(t, undefined, { startPaused: action.playing === false, fromParty: true });
       }
-      showToast(`🎧 ${partyHostName || 'Sunucu'}: ${t.title}`);
+      showToast(`MUSIK: ${partyHostName || 'Sunucu'}: ${t.title}`);
     } else if (action.type === 'seek') {
       window.api?.seek?.(Math.max(0, Number(action.position) || 0));
     } else if (action.type === 'pause') {
@@ -1777,7 +1794,7 @@ function paintSleepButton(): void {
   if (!btnSleep) return;
   const mins = SLEEP_STEPS[sleepStepIdx];
   const left = mins > 0 ? Math.max(0, Math.ceil((sleepDeadline - Date.now()) / 60000)) : 0;
-  btnSleep.textContent = mins > 0 ? `⏱${left}` : '⏱';
+  btnSleep.innerHTML = icons.clock(14) + (mins > 0 ? String(left) : '');
   btnSleep.classList.toggle('active', mins > 0);
   btnSleep.title = mins > 0
     ? `Uyku zamanlayıcısı: ${left} dk kaldı (kapatmak için tıkla)`
@@ -1810,7 +1827,7 @@ if (btnSleep) {
     paintSleepButton();
     armSleepTimer();
     const mins = SLEEP_STEPS[sleepStepIdx];
-    showToast(mins > 0 ? `⏱ ${mins} dk sonra duraklatılacak` : '⏱ Uyku zamanlayıcısı kapalı');
+    showToast(mins > 0 ? `SAAT: ${mins} dk sonra duraklatılacak` : 'SAAT: Uyku zamanlayıcısı kapalı');
   });
 }
 
@@ -1849,7 +1866,7 @@ async function openPlaylistPicker(track: Track, anchor: HTMLElement): Promise<vo
   pop.querySelectorAll<HTMLButtonElement>('.playlist-picker-item').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const ok = await window.api?.playlistAdd?.(btn.dataset.id || '', track);
-      if (ok) showToast(`♫ Listeye eklendi`);
+      if (ok) showToast(`MUSIK: Listeye eklendi`);
       close();
     });
   });
@@ -1864,7 +1881,7 @@ function queueInsertNext(track: Track): void {
   if (!track || !track.id) return;
   leavePartyIfFollowing('sıraya ekledin');
   queueManager.insertNext(track);
-  showToast(`➕ Sıraya eklendi: ${track.title}`);
+  showToast(`EKLE: Sıraya eklendi: ${track.title}`);
 }
 
 if (btnDiscordInvite) {
@@ -1880,7 +1897,7 @@ if (btnDiscordInvite) {
     }
 
     if (!currentTrack) {
-      showToast('⚠️ Şu anda çalan bir şarkı yok!');
+      showToast('UYARI: Şu anda çalan bir şarkı yok!');
       return;
     }
 
@@ -1904,7 +1921,7 @@ if (btnDiscordInvite) {
     const shareUrl = roomLink || (partyRoom
       ? `https://vodoomusic.vercel.app/party?room=${partyRoom}${deviceId ? `&d=${deviceId}` : ''}`
       : `https://vodoomusic.vercel.app/party?id=${currentTrack.id}&t=${Math.floor(cur)}`);
-    const inviteMarkdown = `🎧 **Vodoo Music • Birlikte Dinleme**\n🎵 **${currentTrack.title}** — *${currentTrack.artist}*\n⏳ Konum: \`${fmt(cur)} / ${fmt(dur)}\`\n✨ **Katıl:** ${shareUrl}\n🔗 Uygulama içi: \`vodoo://party${partyRoom ? `?room=${deepLinkRoomParam}&id=${currentTrack.id}&t=${Math.floor(cur)}` : `?id=${currentTrack.id}&t=${Math.floor(cur)}`}\``;
+    const inviteMarkdown = `MUSIK: **Vodoo Music • Birlikte Dinleme**\nMUSIK: **${currentTrack.title}** — *${currentTrack.artist}*\nSAAT: Konum: \`${fmt(cur)} / ${fmt(dur)}\`\nONAY: **Katıl:** ${shareUrl}\nUygulama içi: \`vodoo://party${partyRoom ? `?room=${deepLinkRoomParam}&id=${currentTrack.id}&t=${Math.floor(cur)}` : `?id=${currentTrack.id}&t=${Math.floor(cur)}`}\``;
 
     try {
       await window.api?.copyToClipboard(inviteMarkdown);
@@ -1914,7 +1931,7 @@ if (btnDiscordInvite) {
 
     // Gorsel kart: once uygulamanin varsayilan kart sunucusuna (relay) gider;
     // kullanici Ayarlar'da kendi webhook'unu kurduysa o da kullanilir.
-    showToast('⏳ Kart hazırlanıyor...');
+    showToast('SAAT: Kart hazırlanıyor...');
     let cardPng = '';
     try {
       cardPng = await renderNowPlayingCard({
@@ -1940,8 +1957,8 @@ if (btnDiscordInvite) {
 
     if (res?.success) {
       showToast(roomLink
-        ? '🛡️ Birlikte dinleme açıldı! Bağlantı panoya kopyalandı, kart kanala gönderildi.'
-        : '🚀 Birlikte Dinle kartı kanala gönderildi ve panoya kopyalandı!');
+        ? 'PARTI: Birlikte dinleme açıldı! Bağlantı panoya kopyalandı, kart kanala gönderildi.'
+        : 'PARTI: Birlikte Dinle kartı kanala gönderildi ve panoya kopyalandı!');
     } else {
       showToast(`📋 Davet panoya kopyalandı${roomLink ? ` (${shareUrl})` : ''}${res?.error ? ` — kart gönderilemedi` : ''}`);
     }
@@ -1994,8 +2011,8 @@ window.api?.onRemoteControl?.((action: string, payload?: any) => {
     });
     const hasSeek = typeof payload.seek === 'number' && payload.seek > 0;
     showToast(hasSeek
-      ? `🚀 Vodoo Party • ${formatTime(payload.seek)} konumundan devam ediliyor`
-      : '🚀 Vodoo Party şarkısına bağlanıldı!');
+      ? `PARTI: Vodoo Party • ${formatTime(payload.seek)} konumundan devam ediliyor`
+      : 'PARTI: Vodoo Party şarkısına bağlanıldı!');
     } else if (action === 'playTrackMeta' && payload && payload.id) {
     // Deep link zenginlestirmesi (kuyruk bildiriminden once tanimlanir)    // Deep link zenginlestirmesi: oynatma YENIDEN baslatilmaz, sadece
     // baslik/sanatci/sure bilgisi doldurulur (arayuzde 00:00 / Vodoo Track kalmasin)
@@ -2155,7 +2172,7 @@ function localPlayIndex(i: number): void {
   localIndex = ((i % localTracks.length) + localTracks.length) % localTracks.length;
   const t = localTracks[localIndex];
   localAudio.src = t.dataUrl;
-  localAudio.play().then(updateLocalPlayButton).catch(() => showToast('⚠️ Dosya oynatılamadı'));
+  localAudio.play().then(updateLocalPlayButton).catch(() => showToast('UYARI: Dosya oynatılamadı'));
   renderLocalTrackList();
 }
 

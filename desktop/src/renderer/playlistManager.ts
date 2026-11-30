@@ -1,5 +1,6 @@
 import type { Track } from '../types/index.js';
 import { esc, sectionHtml } from './searchModal.js';
+import { icons } from './icons';
 
 export interface LocalPlaylist {
   id: string;
@@ -26,7 +27,7 @@ export class PlaylistManager {
       <div class="music-card browse-card local-playlist-card" data-browse="${esc(item.browseId)}">
         <div class="card-thumb-wrap">
           <img src="${esc(item.thumbnail || './logo.png')}" data-thumb="${esc(item.thumbnail || '')}" class="card-thumb" alt="${esc(item.title)}" loading="lazy" onerror="vodooThumb(this)" />
-          <div class="card-play-overlay"><span class="browse-icon">📀</span></div>
+          <div class="card-play-overlay"><span class="browse-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 5a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg></span></div>
           <button class="playlist-duplicate" title="Listeyi çoğalt" aria-label="Listeyi çoğalt">⧉</button>
           <button class="playlist-delete" title="Listeyi sil" aria-label="Listeyi sil">🗑</button>
         </div>
@@ -39,7 +40,7 @@ export class PlaylistManager {
    * Kullanıcının kaydettiği tüm yerel çalma listelerini getirir ve DOM'a basar.
    */
   public async loadPlaylists(ctx: PlaylistContext, openId?: string): Promise<void> {
-    ctx.viewTitle.textContent = '📀 Listelerim';
+    ctx.viewTitle.textContent = 'Listelerim';
     const lists: LocalPlaylist[] = (await (window as any).api?.getPlaylists?.()) || [];
     if (!lists.length) {
       ctx.cardsGrid.innerHTML = `<div style="color:var(--text-secondary); padding:24px;">Henüz listen yok.<br/>Sıradaki şarkılardan <b>"💾 Kaydet"</b> ile ilk listeni oluştur.</div>`;
@@ -61,7 +62,7 @@ export class PlaylistManager {
     }));
 
     ctx.cardsGrid.innerHTML = sectionHtml(
-      '📀 Listelerim',
+      '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 5a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg> Listelerim',
       cards.map((c) => this.renderLocalPlaylistCard(c)),
       (x) => x,
       'local'
@@ -97,7 +98,7 @@ export class PlaylistManager {
       return;
     }
     const fresh = lists.find((p) => p.id === pl.id) || pl;
-    ctx.viewTitle.textContent = `📀 ${fresh.name}`;
+    ctx.viewTitle.textContent = fresh.name;
     if (!fresh.tracks.length) {
       ctx.cardsGrid.innerHTML = '<div style="color:var(--text-secondary); padding:24px;">Bu liste boş.</div>';
       return;
@@ -145,7 +146,7 @@ export class PlaylistManager {
       btn.type = 'button';
       btn.title = 'Listeden çıkar';
       btn.setAttribute('aria-label', 'Listeden çıkar');
-      btn.textContent = '×';
+      btn.innerHTML = icons.close(14);
       btn.addEventListener('click', async (e) => {
         e.stopPropagation();
         if (!trackId) return;
@@ -161,8 +162,8 @@ export class PlaylistManager {
     const wrap = document.createElement('div');
     wrap.className = 'browse-back-wrap';
     wrap.innerHTML =
-      '<button id="btnBrowseBack" class="ctrl-btn">← Listelerim</button>' +
-      '<button id="btnPlaylistRename" class="ctrl-btn">✎ Yeniden adlandır</button>';
+      '<button id="btnBrowseBack" class="ctrl-btn"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></svg> Listelerim</button>' +
+      '<button id="btnPlaylistRename" class="ctrl-btn"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.2V21h3.8L18 9.8 14.2 6 3 17.2z"/></svg> Yeniden adlandır</button>';
     ctx.cardsGrid.appendChild(wrap);
     document.getElementById('btnBrowseBack')?.addEventListener('click', () => {
       ctx.incrementBrowseGen();
@@ -259,7 +260,7 @@ export class PlaylistManager {
     btnSaveQueue.addEventListener('click', async () => {
       const q = getQueue();
       if (!q.length) {
-        showToast('⚠️ Sıra boş, kaydedilecek şarkı yok');
+        showToast('UYARI: Sıra boş, kaydedilecek şarkı yok');
         return;
       }
       const rawName = queueSaveName?.value || '';
@@ -268,7 +269,7 @@ export class PlaylistManager {
         if (queueSaveName) queueSaveName.value = '';
         showToast(`💾 "${pl.name}" kaydedildi (${pl.tracks.length} şarkı)`);
       } else {
-        showToast('⚠️ Liste kaydedilemedi');
+        showToast('UYARI: Liste kaydedilemedi');
       }
     });
   }

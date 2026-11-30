@@ -114,8 +114,8 @@ export function renderSongCardHtml(track: Track): string {
         <img src="${esc(track.thumbnail || './logo.png')}" data-thumb="${esc(track.thumbnail || '')}" data-vid="${esc(track.id)}" class="card-thumb" alt="${esc(track.title)}" loading="lazy" onerror="vodooThumb(this)" />
         ${badge}
         ${durBadge}
-        <button class="card-queue-btn" data-qid="${esc(track.id)}" title="Sıraya ekle" aria-label="Sıraya ekle">＋</button>
-        <button class="card-playlist-btn" data-plid="${esc(track.id)}" title="Listeye ekle" aria-label="Listeye ekle">☰</button>
+        <button class="card-queue-btn" data-qid="${esc(track.id)}" title="Sıraya ekle" aria-label="Sıraya ekle"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg></button>
+        <button class="card-playlist-btn" data-plid="${esc(track.id)}" title="Listeye ekle" aria-label="Listeye ekle"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h10v2H4z"/></svg></button>
         <div class="card-play-overlay">
           <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
         </div>
@@ -128,7 +128,7 @@ export function renderSongCardHtml(track: Track): string {
 export function renderTopResultHtml(track: Track): string {
   const dur = track.duration && track.duration > 0 ? formatTime(track.duration) : '';
   return `<div class="cards-section top-result-section">
-    <h3 class="cards-section-title">✨ En İyi Sonuç</h3>
+    <h3 class="cards-section-title">En İyi Sonuç</h3>
     <div class="music-card top-result-card" data-id="${esc(track.id)}" data-title="${esc(track.title)}" data-artist="${esc(track.artist)}" data-album="${esc(track.album || '')}" data-duration="${track.duration || 0}">
       <div class="top-result-cover">
         <img src="${esc(track.thumbnail || './logo.png')}" data-thumb="${esc(track.thumbnail || '')}" data-vid="${esc(track.id)}" class="card-thumb" alt="${esc(track.title)}" loading="lazy" onerror="vodooThumb(this)" />
@@ -146,7 +146,7 @@ export function renderTopResultHtml(track: Track): string {
 }
 
 export function renderBrowseCardHtml(item: BrowseCard): string {
-  const icon = item.type === 'artist' ? '👤' : item.type === 'album' ? '💿' : '📀';
+  const icon = item.type === 'artist' ? '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-3.3 0-8 1.7-8 4v2h16v-2c0-2.3-4.7-4-8-4z"/></svg>' : item.type === 'album' ? '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 5a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>' : '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M4 5h16v14H4zM6 7v10h12V7z"/></svg>';
   return `
     <div class="music-card browse-card" data-browse="${esc(item.browseId)}" data-btype="${esc(item.type)}">
       <div class="card-thumb-wrap">
@@ -252,7 +252,7 @@ export async function openBrowseDetail(browseId: string, btype: string, ctx: Sea
         ${detail.subtitle ? `<div class="artist-banner-subtitle">${esc(detail.subtitle)}</div>` : ''}
         <div class="artist-banner-actions">
           <button class="btn-follow-artist${isFollowed ? ' following' : ''}" id="btnFollowArtist" title="${isFollowed ? 'Takibi Bırak' : 'Sanatçıyı Takip Et'}">
-            <span class="follow-icon">${isFollowed ? '✓' : '＋'}</span>
+            <span class="follow-icon">${isFollowed ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.2L4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg>' : '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>'}</span>
             <span class="follow-text">${isFollowed ? 'Takip Ediliyor' : 'Takip Et'}</span>
           </button>
         </div>
@@ -270,22 +270,22 @@ export async function openBrowseDetail(browseId: string, btype: string, ctx: Sea
         followBtn.disabled = false;
         if (nowFollowed) {
           followBtn.classList.add('following');
-          followBtn.innerHTML = `<span class="follow-icon">✓</span> <span class="follow-text">Takip Ediliyor</span>`;
+          followBtn.innerHTML = `<span class="follow-icon"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.2L4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg></span> <span class="follow-text">Takip Ediliyor</span>`;
           followBtn.title = 'Takibi Bırak';
         } else {
           followBtn.classList.remove('following');
-          followBtn.innerHTML = `<span class="follow-icon">＋</span> <span class="follow-text">Takip Et</span>`;
+          followBtn.innerHTML = `<span class="follow-icon"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg></span> <span class="follow-text">Takip Et</span>`;
           followBtn.title = 'Sanatçıyı Takip Et';
         }
       });
       followBtn.addEventListener('mouseenter', () => {
         if (followBtn.classList.contains('following')) {
-          followBtn.innerHTML = `<span class="follow-icon">✕</span> <span class="follow-text">Takibi Bırak</span>`;
+          followBtn.innerHTML = `<span class="follow-icon"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M18.3 5.7L12 12l6.3 6.3-1.4 1.4L10.6 13.4 4.3 19.7 2.9 18.3 9.2 12 2.9 5.7l1.4-1.4 6.3 6.3 6.3-6.3z"/></svg></span> <span class="follow-text">Takibi Bırak</span>`;
         }
       });
       followBtn.addEventListener('mouseleave', () => {
         if (followBtn.classList.contains('following')) {
-          followBtn.innerHTML = `<span class="follow-icon">✓</span> <span class="follow-text">Takip Ediliyor</span>`;
+          followBtn.innerHTML = `<span class="follow-icon"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.2L4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg></span> <span class="follow-text">Takip Ediliyor</span>`;
         }
       });
     }
@@ -293,7 +293,7 @@ export async function openBrowseDetail(browseId: string, btype: string, ctx: Sea
 
   const wrap = document.createElement('div');
   wrap.className = 'browse-back-wrap';
-  wrap.innerHTML = '<button id="btnBrowseBack" class="ctrl-btn">← Geri dön</button>';
+  wrap.innerHTML = '<button id="btnBrowseBack" class="ctrl-btn"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></svg> Geri dön</button>';
   ctx.cardsGrid.appendChild(wrap);
   const back = document.getElementById('btnBrowseBack');
   if (back) {
@@ -347,13 +347,13 @@ export function renderSearchResults(res: any, query: string, ctx: SearchContext)
     sections.push(sectionHtml('🎵 Şarkılar', ranked, renderSongCardHtml, 'song'));
   }
   if (artists.length) {
-    sections.push(sectionHtml('👤 Sanatçılar', artists, renderBrowseCardHtml, 'artist'));
+    sections.push(sectionHtml('Sanatçılar', artists, renderBrowseCardHtml, 'artist'));
   }
   if (albums.length) {
-    sections.push(sectionHtml('💿 Albümler', albums, renderBrowseCardHtml, 'album'));
+    sections.push(sectionHtml('Albümler', albums, renderBrowseCardHtml, 'album'));
   }
   if (playlists.length) {
-    sections.push(sectionHtml('📀 Oynatma Listeleri', playlists, renderBrowseCardHtml, 'playlist'));
+    sections.push(sectionHtml('Oynatma Listeleri', playlists, renderBrowseCardHtml, 'playlist'));
   }
   if (videos.length) {
     sections.push(sectionHtml('🎬 Video Versiyonları', videos, renderSongCardHtml, 'video'));
@@ -408,7 +408,7 @@ export function setupSearchInput(ctx: SearchContext): void {
         renderSearchResults(res, q, ctx);
       } catch (err: any) {
         if (gen !== ctx.getBrowseGen()) return;
-        ctx.cardsGrid.innerHTML = `<div style="color:var(--text-secondary); padding:24px;">⚠️ Arama başarısız oldu (${esc(err?.message || 'bağlantı hatası')}). İnterneti kontrol edip tekrar dene.</div>`;
+        ctx.cardsGrid.innerHTML = `<div style="color:var(--text-secondary); padding:24px;">UYARI: Arama başarısız oldu (${esc(err?.message || 'bağlantı hatası')}). İnterneti kontrol edip tekrar dene.</div>`;
       }
     }, 350);
   });

@@ -48,6 +48,6 @@ export function codeLabel(code: string): string {
   if (code === 'Space') return 'Boşluk';
   if (code.startsWith('Key')) return code.slice(3);
   if (code.startsWith('Digit')) return code.slice(5);
-  if (code.startsWith('Arrow')) return ({ Up: '↑', Down: '↓', Left: '←', Right: '→' } as Record<string, string>)[code.slice(5)] || code;
+  if (code.startsWith('Arrow')) return ({ Up: 'Yukari', Down: 'Asagi', Left: 'Sola', Right: 'Saga' } as Record<string, string>)[code.slice(5)] || code;
   return code;
 }

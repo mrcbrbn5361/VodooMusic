@@ -14,5 +14,5 @@ export function nextPlaybackRate(current: number): number {
 }
 
 export function rateLabel(rate: number): string {
-  return `${normalizePlaybackRate(rate)}×`;
+  return `${normalizePlaybackRate(rate)}x`;
 }

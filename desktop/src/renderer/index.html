@@ -205,11 +205,11 @@
 
       <!-- Right Extras & Volume -->
       <div class="player-right">
-        <!-- Uyku zamanlayıcısı: tıkladıkça kapalı → 15 → 30 → 60 → 120 dk -->
-        <button class="ctrl-btn sleep-btn" id="btnSleep" title="Uyku zamanlayıcısı">⏱</button>
+        <!-- Uyku zamanlayıcısı: kapali -> 15 -> 30 -> 60 -> 120 dk -->
+        <button class="ctrl-btn sleep-btn" id="btnSleep" title="Uyku zamanlayıcısı"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 11h-4V6h2v5h2z"/></svg></button>
 
         <!-- Oynatma hizi: tikladikca 1x -> 1.25x -> 1.5x -> 2x -> 0.75x -> 0.5x -->
-        <button class="ctrl-btn speed-btn" id="btnSpeed" title="Oynatma hızı: 1×" aria-label="Oynatma hızı">1×</button>
+        <button class="ctrl-btn speed-btn" id="btnSpeed" title="Oynatma hızı: 1x" aria-label="Oynatma hızı">1x</button>
 
         <!-- Yerel dosya oynaticisi (ana motordan bagimsiz) -->
         <button class="ctrl-btn" id="btnLocalFiles" title="Yerel Dosyalar" aria-label="Yerel dosyalar">
@@ -277,7 +277,7 @@
     <button class="mini-btn" id="btnMiniPrev" title="Önceki" aria-label="Önceki">⏮</button>
     <button class="mini-btn mini-play" id="btnMiniPlay" title="Oynat/Duraklat" aria-label="Oynat veya duraklat">▶</button>
     <button class="mini-btn" id="btnMiniNext" title="Sonraki" aria-label="Sonraki">⏭</button>
-    <button class="mini-btn mini-close" id="btnMiniClose" title="Kapat" aria-label="Mini oynatıcıyı kapat">×</button>
+    <button class="mini-btn mini-close" id="btnMiniClose" title="Kapat" aria-label="Mini oynatıcıyı kapat"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M18.3 5.7L12 12l6.3 6.3-1.4 1.4L10.6 13.4 4.3 19.7 2.9 18.3 9.2 12 2.9 5.7l1.4-1.4 6.3 6.3 6.3-6.3z"/></svg></button>
   </div>
 
   <!-- Şimdi Oynatılıyor (Spotify now-playing view) -->
@@ -339,7 +339,7 @@
   <div class="modal-overlay" id="settingsModal">
     <div class="modal-card">
       <div class="modal-header">
-        <h3 class="modal-title">⚙️ Vodoo Music Ayarları</h3>
+        <h3 class="modal-title"> Vodoo Music Ayarları</h3>
         <button class="modal-close-btn" id="btnCloseSettings">&times;</button>
       </div>
 
@@ -365,7 +365,7 @@
       <div class="setting-row" style="align-items: flex-start;">
         <div class="setting-info">
           <h4>Profilde görünmüyor mu?</h4>
-          <p>Discord → Kullanıcı Ayarları → <b>Etkinlik Gizliliği</b> bölümünde hem
+          <p>Discord <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M13 5l7 7-7 7v-4H4v-6h9z"/></svg> Kullanıcı Ayarları <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M13 5l7 7-7 7v-4H4v-6h9z"/></svg> <b>Etkinlik Gizliliği</b> bölümünde hem
              <b>“Etkinliğimi başkalarıyla paylaş”</b> hem de <b>“Geçerli etkinliği durum mesajı olarak göster”</b>
              açık olmalıdır. Tarayıcıdaki Discord'da çalışmaz; masaüstü uygulaması gerekir.
              Uygulama profilinde <b>“Voodo Music”</b> adıyla görünür.</p>

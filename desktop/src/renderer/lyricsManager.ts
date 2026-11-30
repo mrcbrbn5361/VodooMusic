@@ -86,7 +86,7 @@ function parseLrc(lrc: string): LyricLine[] {
       const time = min * 60 + sec + ms / 1000;
       const text = match[4].trim();
       // Yalnızca anlamlı söz satırlarını veya hafif araları ekle
-      result.push({ time, text: text || '♪' });
+      result.push({ time, text: text || '' });
     }
   }
 
@@ -399,7 +399,7 @@ export class LyricsManager {
 
     let html = `<div class="lyrics-list ${synced ? 'synced' : 'plain'}">`;
     lines.forEach((line, idx) => {
-      const isBlank = !line.text || line.text === '♪';
+      const isBlank = !line.text;
       html += `
         <div class="lyrics-line ${isBlank ? 'blank' : ''}" data-index="${idx}" data-time="${line.time}">
           ${line.text || '&nbsp;'}

@@ -203,7 +203,7 @@ export class LibraryManager {
           <div class="card-thumb-wrap">
             <img class="card-thumb artist-avatar-thumb" src="${art.thumbnail || './logo.png'}" alt="${art.name}" loading="lazy" onerror="window.vodooThumb ? window.vodooThumb(this) : null" />
             <div class="card-play-overlay">
-              <span class="browse-icon">👤</span>
+              <span class="browse-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-3.3 0-8 1.7-8 4v2h16v-2c0-2.3-4.7-4-8-4z"/></svg></span>
             </div>
           </div>
           <div class="card-title" title="${art.name}" style="text-align: center;">${art.name}</div>
